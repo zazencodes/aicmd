@@ -41,9 +41,38 @@ func main() {
 	}
 }
 
+// debugf is a no-op unless AICMD_DEBUG is set: "1"/"true" logs to stderr,
+// any other value is treated as a log file path (used by the detached
+// injector child, whose stderr goes nowhere).
+var debugf = func(string, ...any) {}
+
+func setupDebug() {
+	switch d := os.Getenv("AICMD_DEBUG"); d {
+	case "":
+	case "1", "true":
+		debugf = func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, "aicmd debug: "+format+"\n", args...)
+		}
+	default:
+		debugf = func(format string, args ...any) {
+			f, err := os.OpenFile(d, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+			if err != nil {
+				return
+			}
+			defer f.Close()
+			fmt.Fprintf(f, "aicmd debug: "+format+"\n", args...)
+		}
+	}
+}
+
 func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
+	setupDebug()
 	if len(argv) > 0 && argv[0] == "config" {
 		return runConfig(argv[1:], stdout, stderr)
+	}
+	// Detached injector child — see scheduleInjection. Hidden; not in usage.
+	if len(argv) > 0 && argv[0] == bgInjectArg {
+		return runBGInject()
 	}
 
 	fs := flag.NewFlagSet("aicmd", flag.ContinueOnError)
@@ -107,15 +136,18 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	}
 
 	injected := false
+	debugf("stdin tty=%v, stdout tty=%v", isTTY(stdin), isTTY(os.Stdout))
 	if isTTY(os.Stdout) {
-		if err := injectIntoTerminal(command); err != nil {
+		if err := scheduleInjection(command); err != nil {
 			fmt.Fprintf(stderr, "aicmd: terminal injection unavailable (%v); printing instead\n", err)
 		} else {
 			injected = true
 		}
+		debugf("injection scheduled=%v", injected)
 	}
 	if !injected {
 		fmt.Fprintln(stdout, command)
+		debugf("printed to stdout")
 	}
 
 	if cfg.Clipboard {

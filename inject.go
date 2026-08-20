@@ -4,11 +4,13 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -30,6 +32,25 @@ func tcgetattrRequest() uintptr {
 	return 0x5401
 }
 
+// tiocgpgrpRequest reads the terminal's foreground process group.
+// macOS TIOCGPGRP = 0x40047477; Linux = 0x540F.
+func tiocgpgrpRequest() uintptr {
+	if runtime.GOOS == "darwin" {
+		return 0x40047477
+	}
+	return 0x540F
+}
+
+// tcgetpgrp returns the foreground process group of the terminal on fd.
+func tcgetpgrp(fd uintptr) (int, error) {
+	var pg int
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tiocgpgrpRequest(), uintptr(unsafe.Pointer(&pg)))
+	if errno != 0 {
+		return 0, errno
+	}
+	return pg, nil
+}
+
 // isTerminal reports whether fd is a real terminal. A plain fstat is not
 // enough: character devices like /dev/null would pass that check.
 func isTerminal(fd uintptr) bool {
@@ -38,23 +59,104 @@ func isTerminal(fd uintptr) bool {
 	return errno == 0
 }
 
-// injectIntoTerminal pushes s into the controlling terminal's input buffer.
-// It returns an error when there is no controlling terminal or the ioctl
-// is blocked; callers should fall back to printing.
-func injectIntoTerminal(s string) error {
+// bgInjectArg re-execs the binary as the detached injector child.
+const bgInjectArg = "__bg_inject"
+
+// scheduleInjection spawns a detached copy of aicmd that injects the command
+// once the shell's line editor is active. Injection must not happen while
+// the shell is still waiting for us: bytes queued before ZLE/readline starts
+// are treated as typeahead, which prompt frameworks redraw above the prompt
+// (and canonical-mode ECHO would show them outright). The shell only resumes
+// once we exit, so the actual injection has to happen after that — hence a
+// detached child that outlives us (see runBGInject for how it regains
+// TIOCSTI rights).
+func scheduleInjection(command string) error {
 	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	f.Close()
 
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), tiocstiRequest(), uintptr(unsafe.Pointer(&c)))
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, bgInjectArg)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// The command travels via stdin, not argv, so it isn't exposed in ps.
+	io.WriteString(stdin, command)
+	stdin.Close()
+	debugf("bg injector spawned pid=%d", cmd.Process.Pid)
+	return cmd.Process.Release()
+}
+
+// runBGInject is the detached child: wait for the line editor, then inject.
+// The editor (ZLE, readline) puts the terminal in raw mode — ICANON off —
+// which is both the signal that it is ready and the guarantee that the
+// kernel won't echo the injected bytes (the editor displays them itself).
+func runBGInject() error {
+	b, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	command := string(b)
+	debugf("bg child: read %d bytes from stdin", len(command))
+
+	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		debugf("bg child: open /dev/tty: %v", err)
+		return err
+	}
+	defer f.Close()
+	fd := f.Fd()
+
+	deadline := time.Now().Add(2 * time.Second)
+	polls := 0
+	for {
+		polls++
+		var t syscall.Termios
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcgetattrRequest(), uintptr(unsafe.Pointer(&t)))
+		if errno == 0 && t.Lflag&syscall.ICANON == 0 {
+			debugf("bg child: line editor active after %d polls (lflag=%#x)", polls, t.Lflag)
+			break
+		}
+		if time.Now().After(deadline) {
+			debugf("bg child: timeout after %d polls (errno=%v)", polls, errno)
+			// No line editor showed up — print the command so it isn't lost.
+			io.WriteString(f, command+"\n")
+			return errors.New("timed out waiting for the line editor; printed instead")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// macOS only honors TIOCSTI from the terminal's foreground process
+	// group. Ours died with the parent (the shell reclaimed foreground when
+	// we exited), so join whatever group is foreground now — the shell's.
+	// Same-session setpgid is legal and invisible to the shell's job table.
+	if pg, err := tcgetpgrp(fd); err == nil {
+		if err := syscall.Setpgid(0, pg); err != nil {
+			debugf("bg child: setpgid to foreground pgrp %d: %v", pg, err)
+		}
+	} else {
+		debugf("bg child: tcgetpgrp: %v", err)
+	}
+
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tiocstiRequest(), uintptr(unsafe.Pointer(&c)))
 		if errno != 0 {
+			debugf("bg child: TIOCSTI byte %d: %v", i, errno)
+			io.WriteString(f, command+"\n") // don't lose the command
 			return errno
 		}
 	}
+	debugf("bg child: injected %d bytes", len(command))
 	return nil
 }
 

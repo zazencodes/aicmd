@@ -58,6 +58,12 @@ Notes:
   TTY, so `aicmd ... | xargs ...` and friends are safe.
 - If terminal injection fails (no controlling terminal, `TIOCSTI` blocked),
   the command is printed instead, with a one-line notice.
+- Injection is deferred: a detached helper re-exec waits for your shell's
+  line editor to activate, then types the command into it. Bytes queued
+  before ZLE/readline starts are mangled by prompt frameworks (p10k redraws
+  typeahead above the prompt), so the command must arrive *after* aicmd
+  exits. On-screen you'll see the text pop in a split second after the
+  prompt returns.
 - This "always inject" behaviour is a deliberate design choice — see
   [docs/adr/2026-08-20-always-inject-into-terminal.md](docs/adr/2026-08-20-always-inject-into-terminal.md).
 - Codex errors (auth, usage limits) are relayed verbatim, with a
@@ -101,8 +107,10 @@ codex exec --ignore-user-config --skip-git-repo-check -s read-only \
            -m <model> -c model_reasoning_effort="<thinking>" -
 ```
 
-The first non-empty, non-fence line of the reply is cleaned and pushed into
-the controlling terminal via the `TIOCSTI` ioctl, one byte at a time.
+The first non-empty, non-fence line of the reply becomes the command. A
+detached re-exec of `aicmd` waits for the shell's line editor to go into raw
+mode, joins the terminal's foreground process group (macOS requires this for
+`TIOCSTI`), and pushes the command into the input queue one byte at a time.
 
 ## Development
 
