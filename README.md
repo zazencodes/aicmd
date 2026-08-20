@@ -15,7 +15,9 @@ see Configuration).
 
 ## Requirements
 
-- macOS or Linux (amd64/arm64)
+- macOS or Linux (amd64/arm64) — on Linux, terminal injection needs
+  `dev.tty.legacy_tiocsti=1`; see
+  [docs/portability.md](docs/portability.md) for platform support notes
 - [Codex CLI](https://github.com/openai/codex) installed and authenticated
   (`codex login`) — `aicmd` piggybacks on `~/.codex/auth.json`
 
