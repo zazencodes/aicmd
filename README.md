@@ -7,10 +7,11 @@ $ aicmd list js files recursively
 $ find . -name "*.js" -type f          ← appears at your prompt, press Enter
 ```
 
-`aicmd` asks an LLM for the command, **injects it into your terminal's input
-buffer** (as if you typed it) **and copies it to the clipboard**, then exits.
-It never executes the command itself and never stays interactive — you review
-the command and press Enter.
+`aicmd` asks an LLM for the command and **injects it into your terminal's
+input buffer** (as if you typed it), then exits. It never executes the
+command itself and never stays interactive — you review the command and
+press Enter. It can also copy the command to your clipboard (off by default,
+see Configuration).
 
 ## Requirements
 
@@ -39,7 +40,7 @@ release's `checksums.txt`.
 ## Usage
 
 ```
-aicmd <prompt words...>   generate a command, inject into terminal + clipboard
+aicmd <prompt words...>   generate a command, inject it into the terminal
 ... | aicmd               read the prompt from stdin when no args are given
 ```
 
@@ -47,11 +48,8 @@ Flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `-m <model>` | model to pass through to codex |
-| `-p <provider>` | provider to use (default `codex`, the only one for now) |
-| `--no-inject` | print only, don't touch the terminal input buffer |
-| `--no-clipboard` | skip the clipboard |
-| `-v`, `--version` | print version |
+| `-m <spec>` | model spec override: `provider/model/thinking` (e.g. `codex/gpt-5.6-terra/medium`) |
+| `-v` | print version |
 | `-h`, `--help` | print usage |
 
 Notes:
@@ -60,11 +58,37 @@ Notes:
   TTY, so `aicmd ... | xargs ...` and friends are safe.
 - If terminal injection fails (no controlling terminal, `TIOCSTI` blocked),
   the command is printed instead, with a one-line notice.
-- Clipboard uses the first available of `pbcopy`, `wl-copy`, `xclip`, `xsel`.
+- This "always inject" behaviour is a deliberate design choice — see
+  [docs/adr/2026-08-20-always-inject-into-terminal.md](docs/adr/2026-08-20-always-inject-into-terminal.md).
 - Codex errors (auth, usage limits) are relayed verbatim, with a
   `codex login` hint on auth failures.
 - `AICMD_CODEX_BIN` overrides the codex binary path — point it at a fake
   script to test without burning quota.
+
+## Configuration
+
+Config lives at `~/.config/aicmd.toml` (override the path with
+`AICMD_CONFIG`). Two keys:
+
+```toml
+model = "codex/gpt-5.6-terra/low"   # provider/model/thinking
+clipboard = false                   # also copy the command to the clipboard
+```
+
+Both have defaults (`model` as above, `clipboard` off), so the file is
+optional. Manage it with the `config` subcommand:
+
+```
+aicmd config list                            show all settings
+aicmd config get model                       print one setting
+aicmd config set model codex/gpt-5.6-terra/medium
+aicmd config set clipboard on
+```
+
+Thinking levels: `minimal`, `low`, `medium`, `high` (passed to codex as
+`model_reasoning_effort`). The `-m` flag takes the same spec string and
+overrides the configured `model` for one run. Clipboard uses the first
+available of `pbcopy`, `wl-copy`, `xclip`, `xsel`.
 
 ## How it works
 
@@ -73,7 +97,8 @@ Notes:
 
 ```
 codex exec --ignore-user-config --skip-git-repo-check -s read-only \
-           --ephemeral --color never -o <tmpfile> -
+           --ephemeral --color never -o <tmpfile> \
+           -m <model> -c model_reasoning_effort="<thinking>" -
 ```
 
 The first non-empty, non-fence line of the reply is cleaned and pushed into

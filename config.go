@@ -1,0 +1,253 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// defaultModelSpec is used when neither the config file nor -m says otherwise.
+const defaultModelSpec = "codex/gpt-5.6-terra/low"
+
+// configKeys lists every valid config key, in display order.
+var configKeys = []string{"model", "clipboard"}
+
+// Config holds aicmd's settings, stored in ~/.config/aicmd.toml.
+// The file format is a minimal TOML subset: one `key = value` per line,
+// `#` comments, quoted strings and booleans only.
+type Config struct {
+	Model     string // provider/model/thinking
+	Clipboard bool
+	set       map[string]bool // keys explicitly present in the file
+}
+
+func configPath() (string, error) {
+	if p := os.Getenv("AICMD_CONFIG"); p != "" {
+		return p, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("locating home directory: %w", err)
+	}
+	return filepath.Join(home, ".config", "aicmd.toml"), nil
+}
+
+// loadConfig reads the config file, applying defaults for unset keys.
+// A missing file is not an error.
+func loadConfig() (Config, error) {
+	cfg := Config{Model: defaultModelSpec, set: map[string]bool{}}
+	path, err := configPath()
+	if err != nil {
+		return cfg, err
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return cfg, nil
+	}
+	if err != nil {
+		return cfg, fmt.Errorf("reading config: %w", err)
+	}
+	for n, raw := range strings.Split(string(b), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return cfg, fmt.Errorf("%s:%d: malformed line %q (want key = value)", path, n+1, line)
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if err := cfg.parseValue(key, value); err != nil {
+			return cfg, fmt.Errorf("%s:%d: %w", path, n+1, err)
+		}
+		cfg.set[key] = true
+	}
+	return cfg, nil
+}
+
+// parseValue sets a field from a TOML file value (model is quoted there).
+func (c *Config) parseValue(key, value string) error {
+	switch key {
+	case "model":
+		s, err := parseTOMLString(value)
+		if err != nil {
+			return err
+		}
+		c.Model = s
+	case "clipboard":
+		b, err := parseBool(value)
+		if err != nil {
+			return err
+		}
+		c.Clipboard = b
+	default:
+		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+	}
+	return nil
+}
+
+// setValue sets a field from a `config set` CLI value (validated).
+func (c *Config) setValue(key, value string) error {
+	switch key {
+	case "model":
+		if _, err := parseModelSpec(value); err != nil {
+			return err
+		}
+		c.Model = value
+	case "clipboard":
+		b, err := parseBool(value)
+		if err != nil {
+			return err
+		}
+		c.Clipboard = b
+	default:
+		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+	}
+	c.set[key] = true
+	return nil
+}
+
+// value renders a key's current value (booleans as on/off).
+func (c Config) value(key string) (string, error) {
+	switch key {
+	case "model":
+		return c.Model, nil
+	case "clipboard":
+		if c.Clipboard {
+			return "on", nil
+		}
+		return "off", nil
+	}
+	return "", fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+}
+
+// save writes the config file, preserving only explicitly-set keys.
+func (c Config) save() error {
+	path, err := configPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# aicmd configuration\n")
+	for _, k := range configKeys {
+		if !c.set[k] {
+			continue
+		}
+		switch k {
+		case "model":
+			fmt.Fprintf(&b, "model = %q\n", c.Model)
+		case "clipboard":
+			fmt.Fprintf(&b, "clipboard = %t\n", c.Clipboard)
+		}
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// parseTOMLString reads a "quoted" value, allowing a trailing # comment.
+// No escape sequences — model specs never contain quotes or backslashes.
+func parseTOMLString(v string) (string, error) {
+	if !strings.HasPrefix(v, `"`) {
+		return "", fmt.Errorf("model must be a quoted string, got %q", v)
+	}
+	end := strings.LastIndex(v, `"`)
+	if end == 0 {
+		return "", fmt.Errorf("unterminated string %q", v)
+	}
+	if rest := strings.TrimSpace(v[end+1:]); rest != "" && !strings.HasPrefix(rest, "#") {
+		return "", fmt.Errorf("unexpected content after string: %q", rest)
+	}
+	return v[1:end], nil
+}
+
+// parseBool accepts true/false (TOML style) and on/off (CLI style),
+// allowing a trailing # comment.
+func parseBool(v string) (bool, error) {
+	if i := strings.Index(v, "#"); i >= 0 {
+		v = strings.TrimSpace(v[:i])
+	}
+	switch v {
+	case "true", "on":
+		return true, nil
+	case "false", "off":
+		return false, nil
+	}
+	return false, fmt.Errorf("want true/false (or on/off), got %q", v)
+}
+
+const configUsage = `usage:
+  aicmd config list              show all settings
+  aicmd config get <key>         print one setting
+  aicmd config set <key> <value> update ~/.config/aicmd.toml
+
+keys:
+  model       provider/model/thinking, e.g. codex/gpt-5.6-terra/low
+  clipboard   on | off
+`
+
+func runConfig(args []string, stdout, stderr io.Writer) error {
+	fail := func(err error) error {
+		fmt.Fprint(stderr, configUsage)
+		return err
+	}
+	if len(args) == 0 {
+		return fail(errors.New("config: missing subcommand (list, get, set)"))
+	}
+	switch args[0] {
+	case "list":
+		if len(args) != 1 {
+			return fail(errors.New("config list takes no arguments"))
+		}
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		for _, k := range configKeys {
+			v, _ := cfg.value(k)
+			src := ""
+			if !cfg.set[k] {
+				src = " (default)"
+			}
+			fmt.Fprintf(stdout, "%s = %s%s\n", k, v, src)
+		}
+		return nil
+	case "get":
+		if len(args) != 2 {
+			return fail(errors.New("config get: want exactly one key"))
+		}
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		v, err := cfg.value(args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, v)
+		return nil
+	case "set":
+		if len(args) != 3 {
+			return fail(errors.New("config set: want a key and a value"))
+		}
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		if err := cfg.setValue(args[1], args[2]); err != nil {
+			return err
+		}
+		if err := cfg.save(); err != nil {
+			return fmt.Errorf("writing config: %w", err)
+		}
+		v, _ := cfg.value(args[1])
+		fmt.Fprintf(stdout, "%s = %s\n", args[1], v)
+		return nil
+	default:
+		return fail(fmt.Errorf("config: unknown subcommand %q", args[0]))
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -13,7 +14,7 @@ import (
 // piggybacking on ~/.codex/auth.json.
 type Codex struct{}
 
-func (c *Codex) Command(ctx context.Context, prompt string, opts Options) (string, error) {
+func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec) (string, error) {
 	bin := os.Getenv("AICMD_CODEX_BIN")
 	if bin == "" {
 		bin = "codex"
@@ -35,8 +36,11 @@ func (c *Codex) Command(ctx context.Context, prompt string, opts Options) (strin
 		"--color", "never",
 		"-o", tmp.Name(),
 	}
-	if opts.Model != "" {
-		args = append(args, "-m", opts.Model)
+	if spec.Model != "" {
+		args = append(args, "-m", spec.Model)
+	}
+	if spec.Thinking != "" {
+		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(spec.Thinking))
 	}
 	// "-" reads the prompt from stdin; passing it as an argv word would
 	// expose it in the process list and hit length limits.

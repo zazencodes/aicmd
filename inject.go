@@ -21,6 +21,23 @@ func tiocstiRequest() uintptr {
 	return 0x5412
 }
 
+// tcgetattrRequest fetches termios attributes — succeeds only on real
+// terminals. macOS TIOCGETA = 0x40487413; Linux TCGETS = 0x5401.
+func tcgetattrRequest() uintptr {
+	if runtime.GOOS == "darwin" {
+		return 0x40487413
+	}
+	return 0x5401
+}
+
+// isTerminal reports whether fd is a real terminal. A plain fstat is not
+// enough: character devices like /dev/null would pass that check.
+func isTerminal(fd uintptr) bool {
+	var t syscall.Termios
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcgetattrRequest(), uintptr(unsafe.Pointer(&t)))
+	return errno == 0
+}
+
 // injectIntoTerminal pushes s into the controlling terminal's input buffer.
 // It returns an error when there is no controlling terminal or the ioctl
 // is blocked; callers should fall back to printing.

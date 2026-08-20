@@ -17,12 +17,19 @@ var version = "dev"
 const usage = `aicmd — natural language → shell command
 
 Usage:
-  aicmd <prompt words...>   generate a command, inject it into the terminal
-                            input buffer, and copy it to the clipboard
+  aicmd <prompt words...>   generate a command and inject it into the
+                            terminal input buffer
   ... | aicmd               read the prompt from stdin when no args are given
+  aicmd config list         show current configuration
+  aicmd config get <key>    print one setting (model, clipboard)
+  aicmd config set <key> <value>
+                            e.g. aicmd config set model codex/gpt-5.6-terra/medium
+                                 aicmd config set clipboard on
 
 The generated command is never executed by aicmd itself — it appears at
-your prompt (and on your clipboard) so you can review it and press Enter.
+your prompt so you can review it and press Enter.
+
+Config file: ~/.config/aicmd.toml
 
 Flags:
 `
@@ -35,14 +42,14 @@ func main() {
 }
 
 func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
+	if len(argv) > 0 && argv[0] == "config" {
+		return runConfig(argv[1:], stdout, stderr)
+	}
+
 	fs := flag.NewFlagSet("aicmd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	model := fs.String("m", "", "model to pass through to codex")
-	provider := fs.String("p", "codex", "provider to use")
-	noInject := fs.Bool("no-inject", false, "print only; do not inject into the terminal")
-	noClipboard := fs.Bool("no-clipboard", false, "do not copy to the clipboard")
+	model := fs.String("m", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
 	showVersion := fs.Bool("v", false, "print version")
-	showVersionLong := fs.Bool("version", false, "print version")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
 		fs.PrintDefaults()
@@ -53,7 +60,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 		}
 		return err
 	}
-	if *showVersion || *showVersionLong {
+	if *showVersion {
 		fmt.Fprintln(stdout, "aicmd", version)
 		return nil
 	}
@@ -71,7 +78,19 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 		return errors.New("no prompt given")
 	}
 
-	prov, err := getProvider(*provider)
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	specStr := cfg.Model
+	if *model != "" {
+		specStr = *model
+	}
+	spec, err := parseModelSpec(specStr)
+	if err != nil {
+		return err
+	}
+	prov, err := getProvider(spec.Provider)
 	if err != nil {
 		return err
 	}
@@ -79,7 +98,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	command, err := prov.Command(ctx, buildPrompt(request), Options{Model: *model})
+	command, err := prov.Command(ctx, buildPrompt(request), spec)
 	if err != nil {
 		return err
 	}
@@ -88,7 +107,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	}
 
 	injected := false
-	if !*noInject && isTTY(os.Stdout) {
+	if isTTY(os.Stdout) {
 		if err := injectIntoTerminal(command); err != nil {
 			fmt.Fprintf(stderr, "aicmd: terminal injection unavailable (%v); printing instead\n", err)
 		} else {
@@ -99,7 +118,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, command)
 	}
 
-	if !*noClipboard {
+	if cfg.Clipboard {
 		if err := copyToClipboard(command); err != nil {
 			fmt.Fprintf(stderr, "aicmd: clipboard: %v\n", err)
 		}
@@ -107,8 +126,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// isTTY reports whether f is a character device (terminal).
+// isTTY reports whether f is a real terminal.
 func isTTY(f *os.File) bool {
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return isTerminal(f.Fd())
 }
