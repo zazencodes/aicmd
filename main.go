@@ -138,7 +138,9 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	injected := false
 	debugf("stdin tty=%v, stdout tty=%v", isTTY(stdin), isTTY(os.Stdout))
 	if isTTY(os.Stdout) {
-		if err := scheduleInjection(command); err != nil {
+		if reason := injectionBlocker(); reason != "" {
+			fmt.Fprintf(stderr, "aicmd: %s; printing instead\n", reason)
+		} else if err := scheduleInjection(command); err != nil {
 			fmt.Fprintf(stderr, "aicmd: terminal injection unavailable (%v); printing instead\n", err)
 		} else {
 			injected = true

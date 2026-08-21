@@ -62,6 +62,32 @@ func isTerminal(fd uintptr) bool {
 // bgInjectArg re-execs the binary as the detached injector child.
 const bgInjectArg = "__bg_inject"
 
+// procLegacyTIOCSTI is the Linux sysctl that gates TIOCSTI. Since kernel
+// 6.2 most distros ship it as 0, making the ioctl fail with EIO.
+const procLegacyTIOCSTI = "/proc/sys/dev/tty/legacy_tiocsti"
+
+// injectionBlocker returns a non-empty reason when injection is known to be
+// impossible on this machine, so the parent can fall back to printing
+// cleanly instead of spawning an injector doomed to fail. macOS has no
+// TIOCSTI kill-switch, so only Linux can block.
+func injectionBlocker() string {
+	if runtime.GOOS == "linux" && legacyTIOCSTIDisabled(procLegacyTIOCSTI) {
+		return "kernel has TIOCSTI disabled (dev.tty.legacy_tiocsti=0); enable with `sudo sysctl dev.tty.legacy_tiocsti=1`"
+	}
+	return ""
+}
+
+// legacyTIOCSTIDisabled reads the legacy_tiocsti sysctl. A missing or
+// unreadable file means a pre-6.2 kernel (TIOCSTI always on) or an
+// unexpected setup — either way, let the injector try.
+func legacyTIOCSTIDisabled(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(b)) == "0"
+}
+
 // scheduleInjection spawns a detached copy of aicmd that injects the command
 // once the shell's line editor is active. Injection must not happen while
 // the shell is still waiting for us: bytes queued before ZLE/readline starts

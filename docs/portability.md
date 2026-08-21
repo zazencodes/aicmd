@@ -35,17 +35,19 @@ rules), and the build targets compile.
 The caveat: since kernel 6.2 (2023), most distros ship
 `dev.tty.legacy_tiocsti=0`, which disables `TIOCSTI` entirely — the ioctl
 fails with `EIO`. This is the default on Debian 12, Ubuntu 23.04+, Fedora
-38+, etc. On those machines the injector's current fallback is printing the
-command to `/dev/tty` while the line editor is active — the command isn't
-lost, but it's messy.
+38+, etc. `aicmd` reads `/proc/sys/dev/tty/legacy_tiocsti` at runtime; when
+it's `0`, the parent skips the injector and prints the command with a
+one-line notice naming the fix:
+
+```sh
+sudo sysctl dev.tty.legacy_tiocsti=1
+```
+
+A missing sysctl file means a pre-6.2 kernel, where TIOCSTI is always
+enabled, so the injector runs.
 
 Before calling Linux supported:
 
-- Check `/proc/sys/dev/tty/legacy_tiocsti` at runtime; when it's `0`, take
-  the clean print fallback in the parent (with a one-line notice) instead of
-  spawning the injector. ~20 lines, stdlib only.
-- Document `sudo sysctl dev.tty.legacy_tiocsti=1` for users who want
-  injection on Linux.
 - Test matrix to run on a real Linux box: bash + zsh, X11 (xclip/xsel) and
   Wayland (wl-copy) clipboard paths, tmux, and both sysctl values.
 
