@@ -146,7 +146,31 @@ func (c Config) save() error {
 			fmt.Fprintf(&b, "clipboard = %t\n", c.Clipboard)
 		}
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".aicmd.toml-*")
+	if err != nil {
+		return fmt.Errorf("creating temporary config: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return fmt.Errorf("setting config permissions: %w", err)
+	}
+	if _, err := io.WriteString(tmp, b.String()); err != nil {
+		tmp.Close()
+		return fmt.Errorf("writing config: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return fmt.Errorf("syncing config: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("closing config: %w", err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("replacing config: %w", err)
+	}
+	return nil
 }
 
 // parseTOMLString reads a "quoted" value, allowing a trailing # comment.
