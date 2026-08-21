@@ -79,6 +79,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	model := fs.String("m", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
 	showVersion := fs.Bool("v", false, "print version")
+	verbose := fs.Bool("verbose", false, "show the prompt sent to the model and the model's thinking")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
 		fs.PrintDefaults()
@@ -127,7 +128,11 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	command, err := prov.Command(ctx, buildPrompt(request), spec)
+	var trace *Trace
+	if *verbose {
+		trace = NewTrace(stderr)
+	}
+	command, err := prov.Command(ctx, buildPrompt(request), spec, trace)
 	if err != nil {
 		return err
 	}

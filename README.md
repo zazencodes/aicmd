@@ -51,6 +51,7 @@ Flags:
 | Flag | Meaning |
 | --- | --- |
 | `-m <spec>` | model spec override: `provider/model/thinking` (e.g. `codex/gpt-5.6-terra/medium`) |
+| `-verbose` | print the prompt sent to the model and stream the model's thinking to stderr |
 | `-v` | print version |
 | `-h`, `--help` | print usage |
 

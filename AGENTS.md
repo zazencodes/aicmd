@@ -19,12 +19,17 @@ executes the command itself — the user reviews it and presses Enter.
 
 ## Repository layout
 
-- `main.go` — entry point, flag parsing (`-m`, `-v`, `-h`), stdin/argv prompt
+- `main.go` — entry point, flag parsing (`-m`, `-v`, `-verbose`, `-h`), stdin/argv prompt
   handling, TTY detection, orchestrates provider → inject/print → clipboard.
 - `provider.go` — `Provider` interface, provider registry (codex only),
-  `ModelSpec` and `parseModelSpec` for the `provider/model/thinking` string.
+  `ModelSpec` and `parseModelSpec` for the `provider/model/thinking` string,
+  and the `Trace` verbose sink. Honoring `Trace` (report the exact prompt,
+  stream reasoning) is part of the provider contract — it's what keeps
+  verbose output uniform across future providers.
 - `codex.go` — `Codex` provider: shells out to `codex exec`, `cleanCommand`
-  extraction of the command line from the reply, auth-error detection.
+  extraction of the command line from the reply, auth-error detection. In
+  verbose mode it enables `model_reasoning_summary=auto` and tees codex's
+  stderr session trace through `Trace.Thinking` line by line.
 - `prompt.go` — `buildPrompt`: the strict "one single-line command, no
   markdown" prompt with OS/arch/shell/cwd context.
 - `config.go` — config file (`~/.config/aicmd.toml`, two keys: `model`,

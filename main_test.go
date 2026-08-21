@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,49 @@ func TestLegacyTIOCSTIDisabled(t *testing.T) {
 				t.Errorf("legacyTIOCSTIDisabled(%q) = %v, want %v", tc.content, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestTrace(t *testing.T) {
+	// nil trace is quiet and safe to call.
+	var nilTrace *Trace
+	nilTrace.Prompt("x")
+	nilTrace.Thinking("y")
+	if nilTrace.Enabled() {
+		t.Error("nil trace should not be enabled")
+	}
+	if NewTrace(nil) != nil {
+		t.Error("NewTrace(nil) should return nil")
+	}
+
+	var b strings.Builder
+	tr := NewTrace(&b)
+	tr.Prompt("the prompt")
+	tr.Thinking("line one")
+	tr.Thinking("line two")
+	got := b.String()
+	for _, want := range []string{"── prompt ──", "the prompt", "── thinking ──", "line one", "line two"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("trace output missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "── prompt ──") != 1 || strings.Count(got, "── thinking ──") != 1 {
+		t.Errorf("section headers should print exactly once:\n%s", got)
+	}
+	if strings.Index(got, "── prompt ──") > strings.Index(got, "── thinking ──") {
+		t.Errorf("prompt section should come before thinking:\n%s", got)
+	}
+}
+
+func TestLineWriter(t *testing.T) {
+	var lines []string
+	w := &lineWriter{fn: func(s string) { lines = append(lines, s) }}
+	w.Write([]byte("one\ntw"))
+	w.Write([]byte("o\r\nthree"))
+	w.flush()
+	want := []string{"one", "two", "three"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("lines = %v, want %v", lines, want)
 	}
 }
 
@@ -270,5 +314,79 @@ func TestRunConfigCLI(t *testing.T) {
 	}
 	if err := runConfig([]string{"frobnicate"}, &out, &errb); err == nil {
 		t.Error("unknown subcommand should fail")
+	}
+}
+
+// writeFakeCodex installs a fake codex CLI: it logs its argv to the file
+// named by AICMD_FAKE_ARGS, drains the stdin prompt, emits a fake thinking
+// line on stderr, and writes a canned command to the -o file.
+func writeFakeCodex(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("AICMD_FAKE_ARGS", filepath.Join(dir, "args"))
+	script := `#!/bin/sh
+printf '%s\n' "$@" > "$AICMD_FAKE_ARGS"
+out=
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out=$2; shift 2; continue; fi
+  shift
+done
+cat > /dev/null
+echo "fake thinking line" >&2
+printf 'ls -la\n' > "$out"
+`
+	bin := filepath.Join(dir, "codex")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AICMD_CODEX_BIN", bin)
+}
+
+func TestRunVerbose(t *testing.T) {
+	cases := []struct {
+		name    string
+		argv    []string
+		verbose bool
+	}{
+		{"quiet", []string{"list", "files"}, false},
+		{"verbose", []string{"-verbose", "list", "files"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			useTempConfig(t)
+			writeFakeCodex(t)
+			devnull, err := os.Open(os.DevNull)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer devnull.Close()
+
+			var out, errb strings.Builder
+			if err := run(tc.argv, devnull, &out, &errb); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(out.String()); got != "ls -la" {
+				t.Errorf("stdout = %q, want %q", got, "ls -la")
+			}
+
+			args, err := os.ReadFile(os.Getenv("AICMD_FAKE_ARGS"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if has := strings.Contains(string(args), "model_reasoning_summary"); has != tc.verbose {
+				t.Errorf("reasoning summary flag present=%v, verbose=%v\nargv:\n%s", has, tc.verbose, args)
+			}
+
+			stderr := errb.String()
+			if tc.verbose {
+				for _, want := range []string{"── prompt ──", "Request: list files", "── thinking ──", "fake thinking line"} {
+					if !strings.Contains(stderr, want) {
+						t.Errorf("verbose stderr missing %q:\n%s", want, stderr)
+					}
+				}
+			} else if stderr != "" {
+				t.Errorf("quiet stderr should be empty, got:\n%s", stderr)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 // piggybacking on ~/.codex/auth.json.
 type Codex struct{}
 
-func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec) (string, error) {
+func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error) {
 	bin := os.Getenv("AICMD_CODEX_BIN")
 	if bin == "" {
 		bin = "codex"
@@ -42,6 +43,11 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec) (str
 	if spec.Thinking != "" {
 		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(spec.Thinking))
 	}
+	if trace.Enabled() {
+		// Off by default under --ignore-user-config; needed for the
+		// thinking sections in codex's stderr trace.
+		args = append(args, "-c", "model_reasoning_summary="+strconv.Quote("auto"))
+	}
 	// "-" reads the prompt from stdin; passing it as an argv word would
 	// expose it in the process list and hit length limits.
 	args = append(args, "-")
@@ -50,6 +56,16 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec) (str
 	cmd.Stdin = strings.NewReader(prompt)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+
+	// Verbose: report the exact prompt, then tee codex's session trace
+	// (which it writes to stderr) through line by line. The buffer still
+	// captures everything verbatim for the error path below.
+	var lw *lineWriter
+	if trace.Enabled() {
+		trace.Prompt(prompt)
+		lw = &lineWriter{fn: trace.Thinking}
+		cmd.Stderr = io.MultiWriter(&stderr, lw)
+	}
 
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
@@ -61,12 +77,42 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec) (str
 		}
 		return "", fmt.Errorf("codex failed: %s", msg)
 	}
+	if lw != nil {
+		lw.flush()
+	}
 
 	out, err := os.ReadFile(tmp.Name())
 	if err != nil {
 		return "", fmt.Errorf("reading codex output: %w", err)
 	}
 	return cleanCommand(string(out)), nil
+}
+
+// lineWriter splits a byte stream into lines and forwards each to fn;
+// a trailing partial line is held until flush.
+type lineWriter struct {
+	fn  func(string)
+	buf []byte
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	for {
+		i := bytes.IndexByte(w.buf, '\n')
+		if i < 0 {
+			break
+		}
+		w.fn(strings.TrimRight(string(w.buf[:i]), "\r"))
+		w.buf = w.buf[i+1:]
+	}
+	return len(p), nil
+}
+
+func (w *lineWriter) flush() {
+	if len(w.buf) > 0 {
+		w.fn(string(w.buf))
+		w.buf = nil
+	}
 }
 
 // cleanCommand extracts the command from codex's last message: first
