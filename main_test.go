@@ -338,7 +338,8 @@ func TestRunVerbose(t *testing.T) {
 		verbose bool
 	}{
 		{"quiet", []string{"list", "files"}, false},
-		{"verbose", []string{"-verbose", "list", "files"}, true},
+		{"verbose short", []string{"-v", "list", "files"}, true},
+		{"verbose long", []string{"--verbose", "list", "files"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

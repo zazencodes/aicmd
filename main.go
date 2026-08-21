@@ -78,11 +78,16 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("aicmd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	model := fs.String("m", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
-	showVersion := fs.Bool("v", false, "print version")
-	verbose := fs.Bool("verbose", false, "show the prompt sent to the model and the model's thinking")
+	var verbose bool
+	fs.BoolVar(&verbose, "v", false, "shorthand for --verbose")
+	fs.BoolVar(&verbose, "verbose", false, "show the prompt sent to the model and the model's thinking")
+	showVersion := fs.Bool("version", false, "print version")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
 		fs.PrintDefaults()
+	}
+	if err := checkFlagDashes(argv); err != nil {
+		return err
 	}
 	if err := fs.Parse(argv); err != nil {
 		if err == flag.ErrHelp {
@@ -129,7 +134,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	defer cancel()
 
 	var trace *Trace
-	if *verbose {
+	if verbose {
 		trace = NewTrace(stderr)
 	}
 	command, err := prov.Command(ctx, buildPrompt(request), spec, trace)
@@ -160,6 +165,25 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	if cfg.Clipboard {
 		if err := copyToClipboard(command); err != nil {
 			fmt.Fprintf(stderr, "aicmd: clipboard: %v\n", err)
+		}
+	}
+	return nil
+}
+
+// checkFlagDashes enforces the CLI convention Go's flag package ignores:
+// single dash for one-letter short flags (-v), double dash for long flags
+// (--verbose). Like flag.Parse, it stops at the first non-flag argument.
+func checkFlagDashes(argv []string) error {
+	for _, a := range argv {
+		if len(a) < 2 || a[0] != '-' || a == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if strings.HasPrefix(a, "--") && len(name) == 1 {
+			return fmt.Errorf("use -%s (short flags take a single dash)", name)
+		}
+		if !strings.HasPrefix(a, "--") && len(name) > 1 {
+			return fmt.Errorf("use --%s (long flags take a double dash)", name)
 		}
 	}
 	return nil

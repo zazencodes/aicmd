@@ -19,8 +19,9 @@ executes the command itself — the user reviews it and presses Enter.
 
 ## Repository layout
 
-- `main.go` — entry point, flag parsing (`-m`, `-v`, `-verbose`, `-h`), stdin/argv prompt
-  handling, TTY detection, orchestrates provider → inject/print → clipboard.
+- `main.go` — entry point, flag parsing (`-m`, `-v`/`--verbose`, `--version`,
+  `-h`), stdin/argv prompt handling, TTY detection, orchestrates provider →
+  inject/print → clipboard.
 - `provider.go` — `Provider` interface, provider registry (codex only),
   `ModelSpec` and `parseModelSpec` for the `provider/model/thinking` string,
   and the `Trace` verbose sink. Honoring `Trace` (stream the provider/model
@@ -79,6 +80,10 @@ be left stale.
   why fstat isn't enough for TTY detection), not *what*.
 - Error handling: plain wrapped errors (`fmt.Errorf` with `%w` where useful),
   no panic paths; `main` prints `aicmd: <err>` and exits 1.
+- CLI flags: single dash is for one-letter short forms (`-m`, `-v`, `-h`),
+  double dash for long forms (`--verbose`, `--version`). Go's `flag` package
+  treats `-flag` and `--flag` alike, so `checkFlagDashes` in `main.go`
+  enforces the convention before parsing. Every new flag must follow it.
 - Config additions go through `configKeys` in `config.go` and need both
   `parseValue` (file) and `setValue` (CLI, validated) arms, plus tests.
 - The `-m` flag and the `model` config key share one spec string format:
