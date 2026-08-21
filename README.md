@@ -100,18 +100,29 @@ aicmd config set model codex/gpt-5.6-terra/medium
 aicmd config set clipboard on
 ```
 
-Thinking levels are provider-specific — the third component of the spec is
-validated against the provider you name:
+The spec is `provider/model/thinking`. Models and thinking levels are
+provider-specific — the thinking level is validated against the provider
+you name:
 
-| Provider | Thinking levels |
-| --- | --- |
-| `codex` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `agy` | `low`, `medium`, `high` |
-| `claude` | `low`, `medium`, `high`, `xhigh`, `max` |
+| Provider | Models (2nd component) | Thinking levels (3rd component) |
+| --- | --- | --- |
+| `codex` | `gpt-5.6-terra` (aicmd's default), `gpt-5.6-luna`, … | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `agy` | `gemini-3.7-flash-high`, `gemini-3.7-flash-medium`, `gemini-3.7-flash-low`, `gemini-3.6-flash-high`, `gemini-3.6-flash-medium`, `gemini-3.6-flash-low`, `gemini-3.5-flash-high`, `gemini-3.5-flash-medium`, `gemini-3.5-flash-low`, `gemini-3.1-pro-high`, `gemini-3.1-pro-low`, `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, `gpt-oss-120b-medium` | `low`, `medium`, `high` |
+| `claude` | aliases `haiku`, `sonnet`, `opus`, `fable`, or a full name like `claude-haiku-4-5-20251001` | `low`, `medium`, `high`, `xhigh`, `max` |
 
-Examples: `codex/gpt-5.6-terra/medium`, `agy/gemini-3.5-flash-low/low`,
-`claude/haiku/high`. The `-m` flag takes the same spec string and overrides
-the configured `model` for one run. Clipboard uses the first available of
+Notes:
+
+- Model catalogs drift as the CLIs add releases. `agy models` prints agy's
+  current list; codex accepts any `-m` string and validates it server-side
+  (the two above are the ones aicmd is tested against); claude's aliases
+  always track the latest release of each tier.
+- agy's Gemini model names carry their own effort suffix
+  (`gemini-3.5-flash-low` vs `-high`) in addition to the thinking level.
+- Examples: `codex/gpt-5.6-terra/medium`, `agy/gemini-3.5-flash-low/low`,
+  `claude/haiku/high`.
+
+The `-m` flag takes the same spec string and overrides the configured
+`model` for one run. Clipboard uses the first available of
 `pbcopy`, `wl-copy`, `xclip`, `xsel`.
 
 ## How it works
