@@ -1,27 +1,48 @@
 # aicmd
 
-Natural language → shell command, without leaving your prompt.
+Turn plain English into a shell command, right at your prompt.
 
-```
+```console
 $ aicmd list js files recursively
 $ find . -name "*.js" -type f          ← appears at your prompt, press Enter
 ```
 
-`aicmd` asks an LLM for the command and **injects it into your terminal's
-input buffer** (as if you typed it), then exits. It never executes the
-command itself and never stays interactive — you review the command and
-press Enter. It can also copy the command to your clipboard (off by default,
-see Configuration).
+> **Video demo coming soon.**
+>
+> <!-- Replace this block with the demo embed or thumbnail link. -->
+
+`aicmd` gives you the command without breaking your flow. It sends your
+request through an AI coding CLI you already use—Codex, Claude Code, or
+Google Antigravity—then places the result on your command line for review.
+
+There is no API key to create and no separate per-token API bill. `aicmd`
+uses each provider CLI's existing authentication, so it works with the access
+you already have there, subject to that provider's plan and usage limits.
+
+The generated command is never executed for you. It appears at your prompt
+as editable text. Read it, change it, then press Enter when you are ready.
+
+## Why aicmd
+
+- **Use the AI access you already pay for.** No second account, API key, or
+  usage bill to manage.
+- **Stay in the terminal.** Ask for a command in plain English and get it on
+  the next prompt, ready to edit.
+- **Keep control.** The model proposes a command; you decide whether it runs.
+- **Choose your provider.** Switch between Codex, Google Antigravity, and
+  Claude Code with one model setting.
+
+Clipboard output is also available as an opt-in setting.
 
 ## Requirements
 
 - macOS or Linux (amd64/arm64) — on Linux, terminal injection needs
   `dev.tty.legacy_tiocsti=1`; see
   [docs/portability.md](docs/portability.md) for platform support notes
-- At least one provider CLI, installed and authenticated:
+- At least one supported provider CLI, installed and authenticated:
   [Codex CLI](https://github.com/openai/codex) (`codex login`), `agy`
   (Google Antigravity / Gemini), or `claude` (Claude Code,
-  `claude auth login`). `aicmd` piggybacks on each CLI's own auth.
+  `claude auth login`). `aicmd` uses the CLI's own authenticated session.
 
 ## Install
 
@@ -52,13 +73,15 @@ Flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `-m <spec>` | model spec override: `provider/model/thinking` (e.g. `codex/gpt-5.6-terra/medium`) |
-| `-v`, `--verbose` | show the prompt sent to the model and stream the model's thinking to stderr |
-| `--version` | print version |
+| `-m <spec>`, `--model <spec>` | model spec override: `provider/model/thinking` (e.g. `codex/gpt-5.6-terra/medium`) |
+| `-x`, `--verbose` | show the prompt sent to the model and stream the model's thinking to stderr |
+| `-v`, `--version` | print version |
 | `-h`, `--help` | print usage |
 
 Notes:
 
+- Flags may appear before or after prompt words. Use `--` when prompt text
+  should contain something that looks like a recognized flag.
 - Injection is auto-disabled (falls back to printing) when stdout is not a
   TTY, so `aicmd ... | xargs ...` and friends are safe.
 - If terminal injection fails (no controlling terminal, `TIOCSTI` blocked),

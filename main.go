@@ -32,6 +32,10 @@ your prompt so you can review it and press Enter.
 Config file: ~/.config/aicmd.toml
 
 Flags:
+  -m, --model <spec>  override the configured provider/model/thinking spec
+  -x, --verbose       show the model prompt and thinking
+  -v, --version       print version
+  -h, --help          print help
 `
 
 func main() {
@@ -74,28 +78,38 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	if len(argv) > 0 && argv[0] == bgInjectArg {
 		return runBGInject()
 	}
+	if len(argv) == 0 && isTTY(stdin) {
+		fmt.Fprint(stdout, usage)
+		return nil
+	}
 
 	fs := flag.NewFlagSet("aicmd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	model := fs.String("m", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
+	var model string
+	fs.StringVar(&model, "m", "", "shorthand for --model")
+	fs.StringVar(&model, "model", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
 	var verbose bool
-	fs.BoolVar(&verbose, "v", false, "shorthand for --verbose")
+	fs.BoolVar(&verbose, "x", false, "shorthand for --verbose")
 	fs.BoolVar(&verbose, "verbose", false, "show the prompt sent to the model and the model's thinking")
-	showVersion := fs.Bool("version", false, "print version")
-	fs.Usage = func() {
-		fmt.Fprint(stderr, usage)
-		fs.PrintDefaults()
-	}
+	var showVersion bool
+	fs.BoolVar(&showVersion, "v", false, "shorthand for --version")
+	fs.BoolVar(&showVersion, "version", false, "print version")
+	fs.Usage = func() {}
 	if err := checkFlagDashes(argv); err != nil {
 		return err
 	}
-	if err := fs.Parse(argv); err != nil {
+	parseArgv, err := intersperseFlags(argv)
+	if err != nil {
+		return err
+	}
+	if err := fs.Parse(parseArgv); err != nil {
 		if err == flag.ErrHelp {
+			fmt.Fprint(stdout, usage)
 			return nil
 		}
 		return err
 	}
-	if *showVersion {
+	if showVersion {
 		fmt.Fprintln(stdout, "aicmd", version)
 		return nil
 	}
@@ -109,7 +123,6 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 		request = strings.TrimSpace(string(b))
 	}
 	if request == "" {
-		fs.Usage()
 		return errors.New("no prompt given")
 	}
 
@@ -118,8 +131,8 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 		return err
 	}
 	specStr := cfg.Model
-	if *model != "" {
-		specStr = *model
+	if model != "" {
+		specStr = model
 	}
 	spec, err := parseModelSpec(specStr)
 	if err != nil {
@@ -172,13 +185,19 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 
 // checkFlagDashes enforces the CLI convention Go's flag package ignores:
 // single dash for one-letter short flags (-v), double dash for long flags
-// (--verbose). Like flag.Parse, it stops at the first non-flag argument.
+// (--verbose). Known flags are checked anywhere before a -- separator.
 func checkFlagDashes(argv []string) error {
 	for _, a := range argv {
-		if len(a) < 2 || a[0] != '-' || a == "--" {
+		if a == "--" {
 			break
 		}
+		if len(a) < 2 || a[0] != '-' {
+			continue
+		}
 		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !isFlagName(name) {
+			continue
+		}
 		if strings.HasPrefix(a, "--") && len(name) == 1 {
 			return fmt.Errorf("use -%s (short flags take a single dash)", name)
 		}
@@ -187,6 +206,47 @@ func checkFlagDashes(argv []string) error {
 		}
 	}
 	return nil
+}
+
+func isFlagName(name string) bool {
+	switch name {
+	case "m", "model", "x", "verbose", "v", "version", "h", "help":
+		return true
+	}
+	return false
+}
+
+// intersperseFlags moves recognized flags ahead of prompt words because the
+// standard flag package stops parsing at the first positional argument.
+func intersperseFlags(argv []string) ([]string, error) {
+	var flags, words []string
+	seenWord := false
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		if a == "--" {
+			words = append(words, argv[i+1:]...)
+			break
+		}
+		name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if strings.HasPrefix(a, "-") && isFlagName(name) {
+			flags = append(flags, a)
+			if (name == "m" || name == "model") && !hasValue {
+				if i+1 >= len(argv) {
+					return nil, fmt.Errorf("flag needs an argument: %s", a)
+				}
+				i++
+				flags = append(flags, argv[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(a, "-") && !seenWord {
+			flags = append(flags, a)
+			continue
+		}
+		seenWord = true
+		words = append(words, a)
+	}
+	return append(flags, words...), nil
 }
 
 // isTTY reports whether f is a real terminal.

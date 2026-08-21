@@ -365,8 +365,9 @@ func TestRunVerbose(t *testing.T) {
 		verbose bool
 	}{
 		{"quiet", []string{"list", "files"}, false},
-		{"verbose short", []string{"-v", "list", "files"}, true},
+		{"verbose short", []string{"-x", "list", "files"}, true},
 		{"verbose long", []string{"--verbose", "list", "files"}, true},
+		{"verbose after prompt", []string{"list", "files", "--verbose"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -403,6 +404,110 @@ func TestRunVerbose(t *testing.T) {
 				t.Errorf("quiet stderr should be empty, got:\n%s", stderr)
 			}
 		})
+	}
+}
+
+func TestRunFlags(t *testing.T) {
+	t.Run("version aliases", func(t *testing.T) {
+		for _, arg := range []string{"-v", "--version"} {
+			var out, errb strings.Builder
+			if err := run([]string{arg}, os.Stdin, &out, &errb); err != nil {
+				t.Fatalf("run(%q): %v", arg, err)
+			}
+			if got, want := out.String(), "aicmd "+version+"\n"; got != want {
+				t.Errorf("run(%q) output = %q, want %q", arg, got, want)
+			}
+		}
+	})
+
+	t.Run("model aliases", func(t *testing.T) {
+		for _, arg := range []string{"-m", "--model"} {
+			t.Run(arg, func(t *testing.T) {
+				useTempConfig(t)
+				writeFakeCodex(t)
+				devnull, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer devnull.Close()
+
+				var out, errb strings.Builder
+				if err := run([]string{arg, "codex/gpt-5/medium", "list", "files"}, devnull, &out, &errb); err != nil {
+					t.Fatal(err)
+				}
+				argv, err := os.ReadFile(os.Getenv("AICMD_FAKE_ARGS"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(string(argv), "gpt-5") {
+					t.Errorf("provider argv missing model override:\n%s", argv)
+				}
+			})
+		}
+	})
+
+	t.Run("help uses stdout", func(t *testing.T) {
+		var out, errb strings.Builder
+		if err := run([]string{"--help"}, os.Stdin, &out, &errb); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "Usage:") {
+			t.Errorf("help output missing usage:\n%s", out.String())
+		}
+		if errb.String() != "" {
+			t.Errorf("help wrote to stderr:\n%s", errb.String())
+		}
+		for _, invalid := range []string{"  -model", "  -verbose", "  -version"} {
+			if strings.Contains(out.String(), invalid) {
+				t.Errorf("help advertises invalid flag form %q:\n%s", invalid, out.String())
+			}
+		}
+	})
+
+	t.Run("empty pipeline is an error", func(t *testing.T) {
+		devnull, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer devnull.Close()
+
+		var out, errb strings.Builder
+		if err := run(nil, devnull, &out, &errb); err == nil || !strings.Contains(err.Error(), "no prompt") {
+			t.Fatalf("empty pipeline error = %v, want no prompt", err)
+		}
+	})
+}
+
+func TestIntersperseFlags(t *testing.T) {
+	got, err := intersperseFlags([]string{"list", "files", "--model", "codex/gpt-5/low", "--verbose"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--model", "codex/gpt-5/low", "--verbose", "list", "files"}
+	if !slices.Equal(got, want) {
+		t.Errorf("intersperseFlags() = %q, want %q", got, want)
+	}
+
+	got, err = intersperseFlags([]string{"show", "--", "--version"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"show", "--version"}
+	if !slices.Equal(got, want) {
+		t.Errorf("intersperseFlags() with separator = %q, want %q", got, want)
+	}
+}
+
+func TestCheckFlagDashes(t *testing.T) {
+	for _, argv := range [][]string{{"-version"}, {"-verbose"}, {"-model", "x"}, {"--v"}, {"--m", "x"}, {"--x"}} {
+		if err := checkFlagDashes(argv); err == nil {
+			t.Errorf("checkFlagDashes(%q) should fail", argv)
+		}
+	}
+	for _, argv := range [][]string{{"-v"}, {"--version"}, {"-x"}, {"--verbose"}, {"-m", "x"}, {"--model", "x"}} {
+		if err := checkFlagDashes(argv); err != nil {
+			t.Errorf("checkFlagDashes(%q): %v", argv, err)
+		}
 	}
 }
 
@@ -596,7 +701,7 @@ func TestClaudeErrors(t *testing.T) {
 		want string
 	}{
 		{"error", "Credit balance is too low"}, // is_error result event
-		{"crash", "some unexpected failure"},    // no result, stderr on exit 1
+		{"crash", "some unexpected failure"},   // no result, stderr on exit 1
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			writeFakeClaude(t)
