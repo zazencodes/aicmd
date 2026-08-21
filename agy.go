@@ -126,7 +126,11 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 		if trace.Enabled() {
 			trace.Log(fmt.Sprintf("[done: %d tokens]", result.Result.Usage.TotalTokens))
 		}
-		return cleanCommand(result.Result.Response), nil
+		command, err := cleanCommand(result.Result.Response)
+		if err != nil {
+			return "", fmt.Errorf("invalid agy output: %w", err)
+		}
+		return command, nil
 	case result != nil && result.Result != nil:
 		msg := result.Result.Error
 		if msg == "" {

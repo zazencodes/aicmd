@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Provider generates a shell command from a natural-language prompt.
@@ -161,25 +164,49 @@ func (w *lineWriter) flush() {
 	}
 }
 
-// cleanCommand extracts the command from a model's last message: first
-// non-empty, non-fence line, stripped of stray backticks and quotes.
-func cleanCommand(s string) string {
-	for _, ln := range strings.Split(s, "\n") {
-		ln = strings.TrimSpace(ln)
-		if ln == "" || strings.Contains(ln, "```") {
+// cleanCommand accepts exactly one non-empty output line, optionally wrapped
+// in a Markdown fence. Ambiguous output is rejected instead of guessing which
+// line the model intended as the command.
+func cleanCommand(s string) (string, error) {
+	if !utf8.ValidString(s) {
+		return "", errors.New("provider returned invalid UTF-8")
+	}
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) >= 2 && strings.HasPrefix(strings.TrimSpace(lines[0]), "```") && strings.TrimSpace(lines[len(lines)-1]) == "```" {
+		lines = lines[1 : len(lines)-1]
+	}
+	var command string
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
 			continue
 		}
-		ln = strings.TrimPrefix(ln, "$ ")
-		ln = strings.Trim(ln, "`")
-		if len(ln) >= 2 {
-			first, last := ln[0], ln[len(ln)-1]
-			if first == last && (first == '"' || first == '\'') {
-				ln = ln[1 : len(ln)-1]
-			}
+		if command != "" || strings.Contains(line, "```") {
+			return "", errors.New("provider returned multiple lines instead of one command")
 		}
-		return strings.TrimSpace(ln)
+		command = line
 	}
-	return ""
+	if command == "" {
+		return "", errors.New("provider returned an empty command")
+	}
+	command = strings.TrimPrefix(command, "$ ")
+	command = strings.Trim(command, "`")
+	if len(command) >= 2 {
+		first, last := command[0], command[len(command)-1]
+		if first == last && (first == '"' || first == '\'') {
+			command = command[1 : len(command)-1]
+		}
+	}
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return "", errors.New("provider returned an empty command")
+	}
+	for _, r := range command {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("provider returned unsafe control character %U", r)
+		}
+	}
+	return command, nil
 }
 
 func looksLikeAuthError(msg string) bool {

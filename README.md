@@ -96,6 +96,9 @@ Notes:
   [docs/adr/2026-08-20-always-inject-into-terminal.md](docs/adr/2026-08-20-always-inject-into-terminal.md).
 - Provider errors (auth, usage limits) are relayed verbatim, with a
   re-login hint on auth failures.
+- Provider replies must contain exactly one command line. Ambiguous replies
+  and replies containing terminal control characters are rejected rather
+  than injected.
 - `AICMD_CODEX_BIN`, `AICMD_AGY_BIN`, `AICMD_CLAUDE_BIN` override the
   provider binary paths.
 - aicmd never uses API keys — each provider runs under its own CLI's

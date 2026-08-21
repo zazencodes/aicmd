@@ -88,5 +88,9 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	if err != nil {
 		return "", fmt.Errorf("reading codex output: %w", err)
 	}
-	return cleanCommand(string(out)), nil
+	command, err := cleanCommand(string(out))
+	if err != nil {
+		return "", fmt.Errorf("invalid codex output: %w", err)
+	}
+	return command, nil
 }

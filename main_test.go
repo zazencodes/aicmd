@@ -31,29 +31,38 @@ func TestBuildPrompt(t *testing.T) {
 
 func TestCleanCommand(t *testing.T) {
 	cases := []struct {
-		name string
-		in   string
-		want string
+		name    string
+		in      string
+		want    string
+		wantErr bool
 	}{
-		{"plain", "ls -la", "ls -la"},
-		{"trailing newline", "ls -la\n", "ls -la"},
-		{"surrounding blank lines", "\n\n  ls -la  \n\n", "ls -la"},
-		{"fenced block", "```sh\nls -la\n```\n", "ls -la"},
-		{"fenced no language", "```\nfind . -name '*.js'\n```", "find . -name '*.js'"},
-		{"inline backticks", "`ls -la`", "ls -la"},
-		{"double quoted", "\"ls -la\"", "ls -la"},
-		{"single quoted", "'ls -la'", "ls -la"},
-		{"inner quotes preserved", "find . -name '*.js'", "find . -name '*.js'"},
-		{"explanation before command", "Sure! Here you go:\nls -la", "Sure! Here you go:"},
-		{"fence glued to prose", "Sure! ```sh\nfind . -type f\n```", "find . -type f"},
-		{"dollar prompt stripped", "$ ls -la", "ls -la"},
-		{"empty", "", ""},
-		{"only fences", "```\n```", ""},
-		{"whitespace only", "  \n\t\n", ""},
+		{"plain", "ls -la", "ls -la", false},
+		{"trailing newline", "ls -la\n", "ls -la", false},
+		{"surrounding blank lines", "\n\n  ls -la  \n\n", "ls -la", false},
+		{"fenced block", "```sh\nls -la\n```\n", "ls -la", false},
+		{"fenced no language", "```\nfind . -name '*.js'\n```", "find . -name '*.js'", false},
+		{"inline backticks", "`ls -la`", "ls -la", false},
+		{"double quoted", "\"ls -la\"", "ls -la", false},
+		{"single quoted", "'ls -la'", "ls -la", false},
+		{"inner quotes preserved", "find . -name '*.js'", "find . -name '*.js'", false},
+		{"dollar prompt stripped", "$ ls -la", "ls -la", false},
+		{"explanation before command", "Sure! Here you go:\nls -la", "", true},
+		{"fence glued to prose", "Sure! ```sh\nfind . -type f\n```", "", true},
+		{"embedded carriage return", "echo safe\rrm -rf /", "", true},
+		{"escape sequence", "echo safe\x1b[2J", "", true},
+		{"tab", "echo\tunsafe", "", true},
+		{"invalid UTF-8", string([]byte{0xff}), "", true},
+		{"empty", "", "", true},
+		{"only fences", "```\n```", "", true},
+		{"whitespace only", "  \n\t\n", "", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := cleanCommand(tc.in); got != tc.want {
+			got, err := cleanCommand(tc.in)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("cleanCommand(%q) error = %v, wantErr %v", tc.in, err, tc.wantErr)
+			}
+			if got != tc.want {
 				t.Errorf("cleanCommand(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})

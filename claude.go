@@ -108,7 +108,11 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 	// arrived, then stderr.
 	switch {
 	case result != nil && !result.IsError:
-		return cleanCommand(result.Result), nil
+		command, err := cleanCommand(result.Result)
+		if err != nil {
+			return "", fmt.Errorf("invalid claude output: %w", err)
+		}
+		return command, nil
 	case result != nil:
 		return "", fmt.Errorf("claude failed: %s", authHint(claudeInfo, result.Result))
 	case waitErr != nil:
