@@ -23,13 +23,13 @@ executes the command itself — the user reviews it and presses Enter.
   handling, TTY detection, orchestrates provider → inject/print → clipboard.
 - `provider.go` — `Provider` interface, provider registry (codex only),
   `ModelSpec` and `parseModelSpec` for the `provider/model/thinking` string,
-  and the `Trace` verbose sink. Honoring `Trace` (report the exact prompt,
-  stream reasoning) is part of the provider contract — it's what keeps
-  verbose output uniform across future providers.
+  and the `Trace` verbose sink. Honoring `Trace` (stream the provider/model
+  log through it) is part of the provider contract — it's what keeps verbose
+  output uniform across future providers.
 - `codex.go` — `Codex` provider: shells out to `codex exec`, `cleanCommand`
   extraction of the command line from the reply, auth-error detection. In
   verbose mode it enables `model_reasoning_summary=auto` and tees codex's
-  stderr session trace through `Trace.Thinking` line by line.
+  stderr session trace through `Trace.Log` line by line.
 - `prompt.go` — `buildPrompt`: the strict "one single-line command, no
   markdown" prompt with OS/arch/shell/cwd context.
 - `config.go` — config file (`~/.config/aicmd.toml`, two keys: `model`,

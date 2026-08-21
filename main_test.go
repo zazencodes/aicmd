@@ -92,8 +92,7 @@ func TestLegacyTIOCSTIDisabled(t *testing.T) {
 func TestTrace(t *testing.T) {
 	// nil trace is quiet and safe to call.
 	var nilTrace *Trace
-	nilTrace.Prompt("x")
-	nilTrace.Thinking("y")
+	nilTrace.Log("x")
 	if nilTrace.Enabled() {
 		t.Error("nil trace should not be enabled")
 	}
@@ -103,20 +102,10 @@ func TestTrace(t *testing.T) {
 
 	var b strings.Builder
 	tr := NewTrace(&b)
-	tr.Prompt("the prompt")
-	tr.Thinking("line one")
-	tr.Thinking("line two")
-	got := b.String()
-	for _, want := range []string{"── prompt ──", "the prompt", "── thinking ──", "line one", "line two"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("trace output missing %q:\n%s", want, got)
-		}
-	}
-	if strings.Count(got, "── prompt ──") != 1 || strings.Count(got, "── thinking ──") != 1 {
-		t.Errorf("section headers should print exactly once:\n%s", got)
-	}
-	if strings.Index(got, "── prompt ──") > strings.Index(got, "── thinking ──") {
-		t.Errorf("prompt section should come before thinking:\n%s", got)
+	tr.Log("line one")
+	tr.Log("line two")
+	if got, want := b.String(), "line one\nline two\n"; got != want {
+		t.Errorf("trace output = %q, want %q", got, want)
 	}
 }
 
@@ -379,10 +368,8 @@ func TestRunVerbose(t *testing.T) {
 
 			stderr := errb.String()
 			if tc.verbose {
-				for _, want := range []string{"── prompt ──", "Request: list files", "── thinking ──", "fake thinking line"} {
-					if !strings.Contains(stderr, want) {
-						t.Errorf("verbose stderr missing %q:\n%s", want, stderr)
-					}
+				if want := "fake thinking line"; !strings.Contains(stderr, want) {
+					t.Errorf("verbose stderr missing %q:\n%s", want, stderr)
 				}
 			} else if stderr != "" {
 				t.Errorf("quiet stderr should be empty, got:\n%s", stderr)

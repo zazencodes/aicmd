@@ -57,13 +57,12 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
-	// Verbose: report the exact prompt, then tee codex's session trace
-	// (which it writes to stderr) through line by line. The buffer still
-	// captures everything verbatim for the error path below.
+	// Verbose: tee codex's session trace (which it writes to stderr, prompt
+	// echo included) through line by line. The buffer still captures
+	// everything verbatim for the error path below.
 	var lw *lineWriter
 	if trace.Enabled() {
-		trace.Prompt(prompt)
-		lw = &lineWriter{fn: trace.Thinking}
+		lw = &lineWriter{fn: trace.Log}
 		cmd.Stderr = io.MultiWriter(&stderr, lw)
 	}
 
