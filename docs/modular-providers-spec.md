@@ -219,9 +219,10 @@ limitation.
 `ThinkingLevels: [low medium high xhigh max]`, `AuthHint`: re-auth guidance
 (e.g. `claude /login` — confirm exact wording during implementation).
 
-Known environment footgun (document in README, not code): if
-`ANTHROPIC_API_KEY` is set it takes precedence over the claude.ai OAuth
-login, and a dead key surfaces as `Credit balance is too low`.
+aicmd piggybacks on each CLI's own auth and never uses API keys: the
+claude provider strips `ANTHROPIC_API_KEY` from the child environment so
+claude always uses its OAuth login (see
+`docs/adr/2026-08-21-claude-strips-anthropic-api-key.md`).
 
 ## 6. Testing
 

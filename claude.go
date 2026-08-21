@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -53,6 +55,14 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 
 	cmd := exec.CommandContext(ctx, providerBin(claudeInfo), args...)
 	cmd.Stdin = strings.NewReader(prompt) // prompt via stdin, never argv
+	// Strip ANTHROPIC_API_KEY: when set, it takes precedence over the
+	// claude.ai OAuth login (by design, for CI), silently rerouting claude
+	// to a different billing identity — a dead key fails every run with
+	// "Credit balance is too low". aicmd piggybacks on the CLI's own auth,
+	// never on API keys, so the child must not see it.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "ANTHROPIC_API_KEY=")
+	})
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err

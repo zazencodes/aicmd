@@ -75,9 +75,10 @@ Notes:
   re-login hint on auth failures.
 - `AICMD_CODEX_BIN`, `AICMD_AGY_BIN`, `AICMD_CLAUDE_BIN` override the
   provider binary paths.
-- claude users: if `ANTHROPIC_API_KEY` is set it takes precedence over your
-  claude.ai login, so a dead key fails every run with
-  `Credit balance is too low` — unset it to use the OAuth login.
+- aicmd never uses API keys — each provider runs under its own CLI's
+  authentication. The claude provider strips `ANTHROPIC_API_KEY` from the
+  child environment so claude always uses its OAuth login even if you
+  export a key for other tools.
 
 ## Configuration
 

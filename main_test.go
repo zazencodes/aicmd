@@ -511,8 +511,10 @@ func writeFakeClaude(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("AICMD_FAKE_ARGS", filepath.Join(dir, "args"))
 	t.Setenv("AICMD_FAKE_STDIN", filepath.Join(dir, "stdin"))
+	t.Setenv("AICMD_FAKE_KEYENV", filepath.Join(dir, "keyenv"))
 	script := `#!/bin/sh
 printf '%s\n' "$@" > "$AICMD_FAKE_ARGS"
+if [ -n "$ANTHROPIC_API_KEY" ]; then echo present; else echo absent; fi > "$AICMD_FAKE_KEYENV"
 cat > "$AICMD_FAKE_STDIN"
 case "$AICMD_FAKE_MODE" in
 error)
@@ -570,6 +572,21 @@ func TestClaudeCommand(t *testing.T) {
 
 	if trace := traceBuf.String(); !strings.Contains(trace, "fake claude thinking") {
 		t.Errorf("trace missing assistant blocks:\n%s", trace)
+	}
+}
+
+func TestClaudeStripsAnthropicAPIKey(t *testing.T) {
+	writeFakeClaude(t)
+	t.Setenv("AICMD_FAKE_MODE", "success")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-dead-key")
+
+	spec := ModelSpec{Provider: "claude", Model: "haiku", Thinking: "low"}
+	if _, err := (&Claude{}).Command(t.Context(), "p", spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	keyenv, _ := os.ReadFile(os.Getenv("AICMD_FAKE_KEYENV"))
+	if got := strings.TrimSpace(string(keyenv)); got != "absent" {
+		t.Errorf("ANTHROPIC_API_KEY visible to claude child: %q", got)
 	}
 }
 
