@@ -178,7 +178,13 @@ func runBGInject() error {
 		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tiocstiRequest(), uintptr(unsafe.Pointer(&c)))
 		if errno != 0 {
 			debugf("bg child: TIOCSTI byte %d: %v", i, errno)
-			io.WriteString(f, command+"\n") // don't lose the command
+			// A failed byte can leave a command prefix in the editor. Ask the
+			// editor to clear its buffer; if TIOCSTI itself is unavailable, print
+			// a conspicuous warning so the fragment cannot be mistaken for the
+			// complete reviewed command.
+			clear := byte(0x15) // Ctrl-U in readline and ZLE's default keymaps.
+			syscall.Syscall(syscall.SYS_IOCTL, fd, tiocstiRequest(), uintptr(unsafe.Pointer(&clear)))
+			io.WriteString(f, "\r\naicmd: injection failed; discard any partial command at the prompt\r\n")
 			return errno
 		}
 	}
