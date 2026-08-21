@@ -1,0 +1,118 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+)
+
+var claudeInfo = ProviderInfo{
+	Name:      "claude",
+	Bin:       "claude",
+	BinEnvVar: "AICMD_CLAUDE_BIN",
+	// claude --effort per `claude --help` (2.1.238); no "none".
+	ThinkingLevels: []string{"low", "medium", "high", "xhigh", "max"},
+	AuthHint:       "run `claude auth login` to re-authenticate",
+	New:            func() Provider { return &Claude{} },
+}
+
+// Claude implements Provider by shelling out to the claude CLI (Claude
+// Code) in print mode: prompt via stdin, answer via stream-json on stdout.
+type Claude struct{}
+
+// claudeEvent is one NDJSON line of claude's stream-json output. Only the
+// fields aicmd needs are decoded; unknown events and fields are ignored.
+type claudeEvent struct {
+	Type    string `json:"type"`
+	Message *struct {
+		Content []struct {
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Thinking string `json:"thinking"`
+		} `json:"content"`
+	} `json:"message"`
+	Result  string `json:"result"`
+	IsError bool   `json:"is_error"`
+}
+
+func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error) {
+	// stream-json gives structured error detection (is_error) that text mode
+	// lacks; --verbose is required for stream-json in print mode. It also
+	// means quiet runs do the same NDJSON parsing as traced ones — one path.
+	args := []string{"-p", "--output-format", "stream-json", "--verbose"}
+	if spec.Model != "" {
+		args = append(args, "--model", spec.Model)
+	}
+	if spec.Thinking != "" {
+		args = append(args, "--effort", spec.Thinking)
+	}
+
+	cmd := exec.CommandContext(ctx, providerBin(claudeInfo), args...)
+	cmd.Stdin = strings.NewReader(prompt) // prompt via stdin, never argv
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("claude failed: %w", err)
+	}
+
+	var result *claudeEvent
+	lw := &lineWriter{fn: func(line string) {
+		var ev claudeEvent
+		if json.Unmarshal([]byte(line), &ev) != nil {
+			return
+		}
+		switch ev.Type {
+		case "assistant":
+			if ev.Message == nil || !trace.Enabled() {
+				return
+			}
+			for _, b := range ev.Message.Content {
+				text := b.Thinking
+				if b.Type == "text" {
+					text = b.Text
+				}
+				for _, l := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+					if l != "" {
+						trace.Log(l)
+					}
+				}
+			}
+		case "result":
+			result = &ev
+		}
+	}}
+	var out bytes.Buffer
+	_, copyErr := io.Copy(io.MultiWriter(&out, lw), stdout)
+	lw.flush()
+	waitErr := cmd.Wait()
+
+	// claude's exit codes are honest; prefer the structured result when one
+	// arrived, then stderr.
+	switch {
+	case result != nil && !result.IsError:
+		return cleanCommand(result.Result), nil
+	case result != nil:
+		return "", fmt.Errorf("claude failed: %s", authHint(claudeInfo, result.Result))
+	case waitErr != nil:
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = strings.TrimSpace(out.String())
+		}
+		if msg == "" {
+			msg = waitErr.Error()
+		}
+		return "", fmt.Errorf("claude failed: %s", authHint(claudeInfo, msg))
+	case copyErr != nil:
+		return "", fmt.Errorf("reading claude output: %w", copyErr)
+	default:
+		return "", fmt.Errorf("claude failed: stream closed without a result")
+	}
+}

@@ -19,11 +19,12 @@ here.
 ## Testing instructions
 
 - All tests live in `main_test.go`; table-driven tests are the local idiom.
-- Tests never touch the real Codex CLI or the user's real config:
-  `useTempConfig` points `AICMD_CONFIG` at a `t.TempDir()` path, and
-  `AICMD_CODEX_BIN` can point at a fake script to test the provider shell-out
-  without burning quota. Use these env overrides (`AICMD_CONFIG`,
-  `AICMD_CODEX_BIN`) when adding tests for provider or config behaviour.
+- Tests never touch the real provider CLIs or the user's real config:
+  `useTempConfig` points `AICMD_CONFIG` at a `t.TempDir()` path, and each
+  provider has a binary override env var (`AICMD_CODEX_BIN`, `AICMD_AGY_BIN`,
+  `AICMD_CLAUDE_BIN`) that can point at a fake script to test the shell-out
+  without burning quota. Use these hooks when adding tests for provider or
+  config behaviour.
 
 ## Conventions
 
@@ -54,8 +55,9 @@ never edit old ones.
 
 - The generated command is never executed by `aicmd` — do not add a path
   that runs it (ADR-guarded).
-- The user prompt goes to codex via **stdin** (`-`), never as an argv word,
-  so it isn't exposed in the process list. Keep it that way.
+- The user prompt goes to every provider via **stdin** (codex `-`, claude
+  piped text, agy a stream-json envelope), never as an argv word, so it
+  isn't exposed in the process list. Keep it that way.
 - Treat generated output as untrusted input: it is cleaned by `cleanCommand`
   and always lands at the user's prompt for review, never in a shell.
 - The release workflow's asset names and `checksums.txt` format are consumed

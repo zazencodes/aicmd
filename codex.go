@@ -11,16 +11,23 @@ import (
 	"strings"
 )
 
+var codexInfo = ProviderInfo{
+	Name:      "codex",
+	Bin:       "codex",
+	BinEnvVar: "AICMD_CODEX_BIN",
+	// Reasoning-effort values accepted by current codex models (verified
+	// against gpt-5.6-terra and gpt-5.6-luna). aicmd passes the string
+	// through; the API enforces per-model support.
+	ThinkingLevels: []string{"none", "low", "medium", "high", "xhigh", "max"},
+	AuthHint:       "run `codex login` to re-authenticate",
+	New:            func() Provider { return &Codex{} },
+}
+
 // Codex implements Provider by shelling out to the codex CLI,
 // piggybacking on ~/.codex/auth.json.
 type Codex struct{}
 
 func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error) {
-	bin := os.Getenv("AICMD_CODEX_BIN")
-	if bin == "" {
-		bin = "codex"
-	}
-
 	tmp, err := os.CreateTemp("", "aicmd-codex-*.txt")
 	if err != nil {
 		return "", err
@@ -52,7 +59,7 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	// expose it in the process list and hit length limits.
 	args = append(args, "-")
 
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.CommandContext(ctx, providerBin(codexInfo), args...)
 	cmd.Stdin = strings.NewReader(prompt)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -71,10 +78,7 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 		if msg == "" {
 			msg = err.Error()
 		}
-		if looksLikeAuthError(msg) {
-			msg += "\nhint: run `codex login` to re-authenticate"
-		}
-		return "", fmt.Errorf("codex failed: %s", msg)
+		return "", fmt.Errorf("codex failed: %s", authHint(codexInfo, msg))
 	}
 	if lw != nil {
 		lw.flush()
@@ -85,62 +89,4 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 		return "", fmt.Errorf("reading codex output: %w", err)
 	}
 	return cleanCommand(string(out)), nil
-}
-
-// lineWriter splits a byte stream into lines and forwards each to fn;
-// a trailing partial line is held until flush.
-type lineWriter struct {
-	fn  func(string)
-	buf []byte
-}
-
-func (w *lineWriter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
-	for {
-		i := bytes.IndexByte(w.buf, '\n')
-		if i < 0 {
-			break
-		}
-		w.fn(strings.TrimRight(string(w.buf[:i]), "\r"))
-		w.buf = w.buf[i+1:]
-	}
-	return len(p), nil
-}
-
-func (w *lineWriter) flush() {
-	if len(w.buf) > 0 {
-		w.fn(string(w.buf))
-		w.buf = nil
-	}
-}
-
-// cleanCommand extracts the command from codex's last message: first
-// non-empty, non-fence line, stripped of stray backticks and quotes.
-func cleanCommand(s string) string {
-	for _, ln := range strings.Split(s, "\n") {
-		ln = strings.TrimSpace(ln)
-		if ln == "" || strings.Contains(ln, "```") {
-			continue
-		}
-		ln = strings.TrimPrefix(ln, "$ ")
-		ln = strings.Trim(ln, "`")
-		if len(ln) >= 2 {
-			first, last := ln[0], ln[len(ln)-1]
-			if first == last && (first == '"' || first == '\'') {
-				ln = ln[1 : len(ln)-1]
-			}
-		}
-		return strings.TrimSpace(ln)
-	}
-	return ""
-}
-
-func looksLikeAuthError(msg string) bool {
-	m := strings.ToLower(msg)
-	for _, kw := range []string{"401", "unauthorized", "authentication", "not logged in", "login"} {
-		if strings.Contains(m, kw) {
-			return true
-		}
-	}
-	return false
 }

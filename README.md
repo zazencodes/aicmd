@@ -18,8 +18,10 @@ see Configuration).
 - macOS or Linux (amd64/arm64) — on Linux, terminal injection needs
   `dev.tty.legacy_tiocsti=1`; see
   [docs/portability.md](docs/portability.md) for platform support notes
-- [Codex CLI](https://github.com/openai/codex) installed and authenticated
-  (`codex login`) — `aicmd` piggybacks on `~/.codex/auth.json`
+- At least one provider CLI, installed and authenticated:
+  [Codex CLI](https://github.com/openai/codex) (`codex login`), `agy`
+  (Google Antigravity / Gemini), or `claude` (Claude Code,
+  `claude auth login`). `aicmd` piggybacks on each CLI's own auth.
 
 ## Install
 
@@ -69,9 +71,13 @@ Notes:
   prompt returns.
 - This "always inject" behaviour is a deliberate design choice — see
   [docs/adr/2026-08-20-always-inject-into-terminal.md](docs/adr/2026-08-20-always-inject-into-terminal.md).
-- Codex errors (auth, usage limits) are relayed verbatim, with a
-  `codex login` hint on auth failures.
-- `AICMD_CODEX_BIN` overrides the codex binary path.
+- Provider errors (auth, usage limits) are relayed verbatim, with a
+  re-login hint on auth failures.
+- `AICMD_CODEX_BIN`, `AICMD_AGY_BIN`, `AICMD_CLAUDE_BIN` override the
+  provider binary paths.
+- claude users: if `ANTHROPIC_API_KEY` is set it takes precedence over your
+  claude.ai login, so a dead key fails every run with
+  `Credit balance is too low` — unset it to use the OAuth login.
 
 ## Configuration
 
@@ -93,22 +99,30 @@ aicmd config set model codex/gpt-5.6-terra/medium
 aicmd config set clipboard on
 ```
 
-Thinking levels: `none`, `low`, `medium`, `high`, `xhigh`, `max`
-(passed to codex as `model_reasoning_effort`; each model supports a subset,
-enforced server-side). The `-m` flag takes the same spec string and
-overrides the configured `model` for one run. Clipboard uses the first
-available of `pbcopy`, `wl-copy`, `xclip`, `xsel`.
+Thinking levels are provider-specific — the third component of the spec is
+validated against the provider you name:
+
+| Provider | Thinking levels |
+| --- | --- |
+| `codex` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `agy` | `low`, `medium`, `high` |
+| `claude` | `low`, `medium`, `high`, `xhigh`, `max` |
+
+Examples: `codex/gpt-5.6-terra/medium`, `agy/gemini-3.5-flash-low/low`,
+`claude/haiku/high`. The `-m` flag takes the same spec string and overrides
+the configured `model` for one run. Clipboard uses the first available of
+`pbcopy`, `wl-copy`, `xclip`, `xsel`.
 
 ## How it works
 
 `aicmd` builds a strict prompt (your OS, arch, `$SHELL`, and cwd, plus a
-"one single-line command, no markdown" contract) and runs:
-
-```
-codex exec --ignore-user-config --skip-git-repo-check -s read-only \
-           --ephemeral --color never -o <tmpfile> \
-           -m <model> -c model_reasoning_effort="<thinking>" -
-```
+"one single-line command, no markdown" contract) and hands it to the
+configured provider. Each provider is one file behind a small registry
+(`provider.go`) and owns its own transport: codex runs
+`codex exec ... -o <tmpfile> -` with the prompt on stdin, agy runs in
+stream-json print mode with the prompt as a stdin NDJSON envelope, and
+claude runs `claude -p --output-format stream-json` with the prompt on
+stdin. The prompt never appears in any provider's argv.
 
 The first non-empty, non-fence line of the reply becomes the command. A
 detached re-exec of `aicmd` waits for the shell's line editor to go into raw
