@@ -71,8 +71,7 @@ Notes:
   [docs/adr/2026-08-20-always-inject-into-terminal.md](docs/adr/2026-08-20-always-inject-into-terminal.md).
 - Codex errors (auth, usage limits) are relayed verbatim, with a
   `codex login` hint on auth failures.
-- `AICMD_CODEX_BIN` overrides the codex binary path — point it at a fake
-  script to test without burning quota.
+- `AICMD_CODEX_BIN` overrides the codex binary path.
 
 ## Configuration
 
