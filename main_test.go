@@ -142,7 +142,7 @@ func TestParseModelSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default spec %q should parse: %v", defaultModelSpec, err)
 	}
-	if spec.Provider != "codex" || spec.Model != "gpt-5.6-terra" || spec.Thinking != "low" {
+	if spec.Provider != "codex" || spec.Model != "gpt-5.6-terra" || spec.Thinking != "none" {
 		t.Errorf("unexpected parse: %+v", spec)
 	}
 

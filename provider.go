@@ -63,7 +63,10 @@ type ModelSpec struct {
 	Thinking string
 }
 
-var thinkingLevels = []string{"minimal", "low", "medium", "high"}
+// Reasoning-effort values accepted by current codex models (verified
+// against gpt-5.6-terra and gpt-5.6-luna). aicmd passes the string
+// through; the API enforces per-model support.
+var thinkingLevels = []string{"none", "low", "medium", "high", "xhigh", "max"}
 
 func parseModelSpec(s string) (ModelSpec, error) {
 	parts := strings.Split(s, "/")

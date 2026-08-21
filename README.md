@@ -80,7 +80,7 @@ Config lives at `~/.config/aicmd.toml` (override the path with
 `AICMD_CONFIG`). Two keys:
 
 ```toml
-model = "codex/gpt-5.6-terra/low"   # provider/model/thinking
+model = "codex/gpt-5.6-terra/none"   # provider/model/thinking
 clipboard = false                   # also copy the command to the clipboard
 ```
 
@@ -94,8 +94,9 @@ aicmd config set model codex/gpt-5.6-terra/medium
 aicmd config set clipboard on
 ```
 
-Thinking levels: `minimal`, `low`, `medium`, `high` (passed to codex as
-`model_reasoning_effort`). The `-m` flag takes the same spec string and
+Thinking levels: `none`, `low`, `medium`, `high`, `xhigh`, `max`
+(passed to codex as `model_reasoning_effort`; each model supports a subset,
+enforced server-side). The `-m` flag takes the same spec string and
 overrides the configured `model` for one run. Clipboard uses the first
 available of `pbcopy`, `wl-copy`, `xclip`, `xsel`.
 
