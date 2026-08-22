@@ -248,8 +248,12 @@ func TestAPIProviders(t *testing.T) {
 			t.Setenv(tc.keyEnv, key)
 			var body map[string]any
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/chat/completions" {
-					t.Errorf("path = %q, want /chat/completions", r.URL.Path)
+				wantPath := "/chat/completions"
+				if tc.name == "openai" {
+					wantPath = "/responses"
+				}
+				if r.URL.Path != wantPath {
+					t.Errorf("path = %q, want %s", r.URL.Path, wantPath)
 				}
 				if got := r.Header.Get("Authorization"); got != "Bearer "+key {
 					t.Errorf("Authorization = %q", got)
@@ -258,8 +262,14 @@ func TestAPIProviders(t *testing.T) {
 					t.Error(err)
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ls \"},\"finish_reason\":\"\"}]}\n\n")
-				io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"-la\"},\"finish_reason\":\"stop\"}]}\n\n")
+				if tc.name == "openai" {
+					io.WriteString(w, "event: response.reasoning_summary_text.delta\ndata: {\"type\":\"response.reasoning_summary_text.delta\",\"item_id\":\"r1\",\"output_index\":0,\"summary_index\":0,\"delta\":\"inspect files\",\"sequence_number\":1}\n\n")
+					io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"m1\",\"output_index\":0,\"content_index\":0,\"delta\":\"ls \",\"sequence_number\":2}\n\n")
+					io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"m1\",\"output_index\":0,\"content_index\":0,\"delta\":\"-la\",\"sequence_number\":3}\n\n")
+				} else {
+					io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ls \"},\"finish_reason\":\"\"}]}\n\n")
+					io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"-la\"},\"finish_reason\":\"stop\"}]}\n\n")
+				}
 				io.WriteString(w, "data: [DONE]\n\n")
 			}))
 			defer server.Close()
@@ -274,14 +284,28 @@ func TestAPIProviders(t *testing.T) {
 			if got != "ls -la" {
 				t.Errorf("command = %q", got)
 			}
-			if body["model"] != tc.spec.Model || body["max_completion_tokens"] != float64(apiMaxCompletionTokens) {
+			maxTokens := body["max_completion_tokens"]
+			if tc.name == "openai" {
+				maxTokens = body["max_output_tokens"]
+			}
+			if body["model"] != tc.spec.Model || maxTokens != float64(apiMaxCompletionTokens) {
 				t.Errorf("request body = %#v", body)
 			}
-			messages, _ := body["messages"].([]any)
-			if len(messages) != 1 || messages[0].(map[string]any)["content"] != "make a listing" {
-				t.Errorf("messages = %#v", messages)
+			if tc.name == "openai" {
+				if body["input"] != "make a listing" {
+					t.Errorf("input = %#v", body["input"])
+				}
+				reasoning, _ := body["reasoning"].(map[string]any)
+				if reasoning["effort"] != tc.wantEffort || reasoning["summary"] != "auto" {
+					t.Errorf("reasoning = %#v", reasoning)
+				}
+			} else {
+				messages, _ := body["messages"].([]any)
+				if len(messages) != 1 || messages[0].(map[string]any)["content"] != "make a listing" {
+					t.Errorf("messages = %#v", messages)
+				}
 			}
-			if tc.wantEffort != "" && body["reasoning_effort"] != tc.wantEffort {
+			if tc.name != "openai" && tc.wantEffort != "" && body["reasoning_effort"] != tc.wantEffort {
 				t.Errorf("reasoning_effort = %#v, want %q", body["reasoning_effort"], tc.wantEffort)
 			}
 			if tc.wantEffort == "" {
@@ -295,7 +319,11 @@ func TestAPIProviders(t *testing.T) {
 					t.Errorf("output_config = %#v", out)
 				}
 			}
-			for _, want := range []string{"make a listing", "assistant", "ls -la"} {
+			wants := []string{"make a listing", "assistant", "ls -la"}
+			if tc.name == "openai" {
+				wants = append(wants, "reasoning", "inspect files")
+			}
+			for _, want := range wants {
 				if !strings.Contains(trace.String(), want) {
 					t.Errorf("trace missing %q: %s", want, trace.String())
 				}

@@ -13,6 +13,7 @@ var openAIAPIInfo = ProviderInfo{
 			keyEnv:          "OPENAI_API_KEY",
 			baseURL:         openAIDefaultBaseURL,
 			reasoningEffort: true,
+			responsesAPI:    true,
 		}
 	},
 }
