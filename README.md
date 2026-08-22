@@ -31,7 +31,7 @@ find . -type f -name '*.js' -print0 | xargs -0 stat -f '%m %N' | sort -n
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/zazencodes/aicmd/main/install.sh | sh
+curl -fsSL https://github.com/zazencodes/aicmd/raw/refs/heads/main/install.sh | sh
 ```
 
 MacOS and Linux are supported.

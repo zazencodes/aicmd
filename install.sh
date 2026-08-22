@@ -1,7 +1,7 @@
 #!/bin/sh
 # aicmd installer — https://github.com/zazencodes/aicmd
 #
-#   curl -fsSL https://raw.githubusercontent.com/zazencodes/aicmd/main/install.sh | sh
+#   curl -fsSL https://github.com/zazencodes/aicmd/raw/refs/heads/main/install.sh | sh
 #
 # An authenticated `gh` CLI or GH_TOKEN / GITHUB_TOKEN is also supported.
 set -eu
