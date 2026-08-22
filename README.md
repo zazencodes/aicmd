@@ -36,9 +36,9 @@ Stay in the terminal:
 
 Smart AI options:
 
-- **CLI Agents** -- AI that you already pay for.
-- **Direct API** -- Lower latency but higher cost per token.
-- **Local LLM** -- Completely free but less capable.
+- **CLI Agents** – AI that you already pay for.
+- **Direct API** – Lower latency but higher cost per token.
+- **Local LLM** – Completely free but less capable.
 
 <p align="center">
   <a href="https://zazencodes.com/?utm_source=github&utm_medium=referral&utm_campaign=aicmd">
