@@ -3,9 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/zazencodes/aicmd/main/install.sh | sh
 #
-# While the repo is private you need either an authenticated `gh` CLI or
-# GH_TOKEN / GITHUB_TOKEN set with repo read access. Once the repo is
-# public, plain anonymous curl works unchanged.
+# An authenticated `gh` CLI or GH_TOKEN / GITHUB_TOKEN is also supported.
 set -eu
 
 REPO="zazencodes/aicmd"
@@ -122,7 +120,8 @@ else
 # Docs: https://github.com/zazencodes/aicmd/blob/main/docs/configuration.md
 
 # Model spec: provider/model/effort
-# Supported providers: codex, agy, claude, openai-api, gemini-api, claude-api
+# Supported providers: codex, agy, claude, openai-api, gemini-api, claude-api,
+# ollama, llama
 model = "openai-api/gpt-5.6-luna/none"
 
 # Also copy generated commands to the system clipboard
@@ -135,5 +134,9 @@ case ":$PATH:" in
 	*":$PREFIX:"*) ;;
 	*) warn "$PREFIX is not on your PATH" ;;
 esac
-command -v codex >/dev/null 2>&1 \
-	|| warn "codex CLI not found — aicmd needs it; install codex and run \`codex login\`"
+if ! command -v codex >/dev/null 2>&1 &&
+	! command -v agy >/dev/null 2>&1 &&
+	! command -v claude >/dev/null 2>&1 &&
+	[ -z "${OPENAI_API_KEY:-}${GEMINI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ]; then
+	warn "no agent CLI or hosted API key detected — configure a provider before using aicmd"
+fi
