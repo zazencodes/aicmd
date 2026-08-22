@@ -59,23 +59,11 @@ if command -v gh >/dev/null 2>&1; then
 	gh release download -R "$REPO" -p "$ASSET" -p checksums.txt -D "$TMP" --clobber \
 		|| die "download failed via gh"
 else
-	[ -n "$RELEASE_JSON" ] || RELEASE_JSON=$(curl_get "https://api.github.com/repos/$REPO/releases/latest")
 	download_asset() {
 		name=$1
-		id=$(printf '%s' "$RELEASE_JSON" | tr '{}' '\n' \
-			| grep "\"name\": *\"$name\"" \
-			| grep -o '"id": *[0-9][0-9]*' | head -1 \
-			| grep -o '[0-9][0-9]*')
-		[ -n "$id" ] || die "asset not found in release $TAG: $name"
-		if [ -n "$TOKEN" ]; then
-			curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream" \
-				-o "$TMP/$name" "https://api.github.com/repos/$REPO/releases/assets/$id" \
-				|| die "download failed: $name"
-		else
-			curl -fsSL -H "Accept: application/octet-stream" \
-				-o "$TMP/$name" "https://api.github.com/repos/$REPO/releases/assets/$id" \
-				|| die "download failed: $name"
-		fi
+		curl_get -o "$TMP/$name" \
+			"https://github.com/$REPO/releases/download/$TAG/$name" \
+			|| die "download failed: $name"
 	}
 	download_asset "$ASSET"
 	download_asset checksums.txt
