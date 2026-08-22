@@ -6,7 +6,7 @@ is absent, `aicmd` uses its built-in defaults.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `model` | `codex/gpt-5.6-terra/none` | Provider, model, and reasoning effort |
+| `model` | `openai-api/gpt-5.6-luna/none` | Provider, model, and reasoning effort |
 | `clipboard` | `false` | Also copy every generated command to the clipboard |
 
 ## Manage settings from the CLI
@@ -51,7 +51,7 @@ defaults. If that path already exists, the installer leaves it untouched.
 A complete file looks like this:
 
 ```toml
-model = "codex/gpt-5.6-terra/none"
+model = "openai-api/gpt-5.6-luna/none"
 clipboard = false
 ```
 
@@ -109,11 +109,12 @@ agy. If a suffix is supplied anyway, it is normalized to the selected effort.
 
 ## API providers
 
-The API providers use the official OpenAI Go SDK and its OpenAI-compatible
-Chat Completions transport. They can be faster than the CLI providers because
-they avoid launching and initializing a full agent for each request. This is
-not a latency guarantee: model choice, effort, network conditions, and service
-load still matter.
+The OpenAI and Gemini API providers use the official OpenAI Go SDK. Claude
+uses Anthropic's native Messages stream because its OpenAI-compatible endpoint
+does not return thinking summaries. They can be faster than the CLI providers
+because they avoid launching and initializing a full agent for each request.
+This is not a latency guarantee: model choice, effort, network conditions, and
+service load still matter.
 
 Credentials come only from environment variables:
 
@@ -140,10 +141,10 @@ catalogs and exact effort support change independently of `aicmd`; the service
 returns an error when a particular model does not support a locally valid
 level.
 
-With `--verbose`, API providers show the prompt and streamed answer. They may
-not show model thinking: OpenAI-compatible endpoints do not consistently
-expose it, and Anthropic's compatibility layer specifically omits detailed
-thinking.
+With `--verbose`, API providers show the prompt, available thinking summary,
+and streamed answer. Gemini requests thought summaries only in verbose mode.
+Claude uses adaptive thinking on current models and the minimum 1,024-token
+legacy thinking budget on Haiku 4.5 and other 4.5 models when effort is `low`.
 
 ## Clipboard support
 

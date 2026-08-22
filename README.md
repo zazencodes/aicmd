@@ -58,7 +58,7 @@ Smart AI options:
 
 - **AI that you already pay for.** CLI providers need no API key.
 - **Direct APIs.** Lower latency but higher cost per token.
-- **Local LLMs.** Completely free but slow and relatively dumb.
+- **Local LLMs.** Completely free but less accurate.
 
 
 ## Usage
@@ -72,7 +72,7 @@ Flags:
 | Flag | Meaning |
 | --- | --- |
 | `-m <spec>`, `--model <spec>` | model spec override: `provider/model/effort` (e.g. `codex/gpt-5.6-terra/low`) |
-| `-x`, `--verbose` | show the prompt sent to the model and stream the model's thinking to stderr |
+| `-x`, `--verbose` | show effective configuration, the model prompt, and available thinking to stderr |
 | `-v`, `--version` | print version |
 | `-h`, `--help` | print usage |
 
@@ -85,7 +85,7 @@ See the [usage guide](docs/usage.md) for a more detailed guide on input forms, f
 The installer creates a documented starting config in `~/.config/aicmd.toml`
 
 ```toml
-model = "codex/gpt-5.6-terra/none"   # provider/model/effort
+model = "openai-api/gpt-5.6-luna/none"   # provider/model/effort
 clipboard = false                   # also copy the command to the clipboard
 ```
 

@@ -10,7 +10,7 @@ import (
 )
 
 // defaultModelSpec is used when neither the config file nor -m says otherwise.
-const defaultModelSpec = "codex/gpt-5.6-terra/none"
+const defaultModelSpec = "openai-api/gpt-5.6-luna/none"
 
 // configKeys lists every valid config key, in display order.
 var configKeys = []string{"model", "clipboard"}

@@ -122,8 +122,8 @@ else
 # Docs: https://github.com/zazencodes/aicmd/blob/main/docs/configuration.md
 
 # Model spec: provider/model/effort
-# Supported providers: codex, agy, claude
-model = "codex/gpt-5.6-terra/none"
+# Supported providers: codex, agy, claude, openai-api, gemini-api, claude-api
+model = "openai-api/gpt-5.6-luna/none"
 
 # Also copy generated commands to the system clipboard
 clipboard = false

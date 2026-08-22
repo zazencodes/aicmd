@@ -33,7 +33,7 @@ Config file: ~/.config/aicmd.toml
 
 Flags:
   -m, --model <spec>  override the configured provider/model/effort spec
-  -x, --verbose       show the model prompt and thinking
+  -x, --verbose       show configuration, model prompt, and thinking
   -v, --version       print version
   -h, --help          print help
 `
@@ -90,7 +90,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	fs.StringVar(&model, "model", "", "model spec override: provider/model/effort (e.g. "+defaultModelSpec+")")
 	var verbose bool
 	fs.BoolVar(&verbose, "x", false, "shorthand for --verbose")
-	fs.BoolVar(&verbose, "verbose", false, "show the prompt sent to the model and the model's thinking")
+	fs.BoolVar(&verbose, "verbose", false, "show configuration, the model prompt, and the model's thinking")
 	var showVersion bool
 	fs.BoolVar(&showVersion, "v", false, "shorthand for --version")
 	fs.BoolVar(&showVersion, "version", false, "print version")
@@ -149,6 +149,10 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	var trace *Trace
 	if verbose {
 		trace = NewTrace(stderr)
+		trace.Log("configuration")
+		trace.Log("model = " + specStr)
+		trace.Log(fmt.Sprintf("clipboard = %t", cfg.Clipboard))
+		trace.Log("")
 	}
 	command, err := prov.Command(ctx, buildPrompt(request), spec, trace)
 	if err != nil {

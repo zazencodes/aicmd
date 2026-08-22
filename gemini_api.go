@@ -13,6 +13,7 @@ var geminiAPIInfo = ProviderInfo{
 			keyEnv:          "GEMINI_API_KEY",
 			baseURL:         geminiOpenAIBaseURL,
 			reasoningEffort: true,
+			geminiThinking:  true,
 		}
 	},
 }

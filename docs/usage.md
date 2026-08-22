@@ -26,7 +26,7 @@ An empty piped request is an error.
 | Flag | Meaning |
 | --- | --- |
 | `-m <spec>`, `--model <spec>` | Override the configured `provider/model/effort` for this run |
-| `-x`, `--verbose` | Write the provider prompt and available model progress or reasoning to stderr |
+| `-x`, `--verbose` | Write effective configuration, the provider prompt, and available model progress or reasoning to stderr |
 | `-v`, `--version` | Print the version |
 | `-h`, `--help` | Print help |
 
@@ -103,8 +103,9 @@ Provider authentication, quota, model, and process errors are returned to
 stderr. Authentication-looking failures include a provider-specific login
 hint. Each request has a 90-second timeout.
 
-Use verbose mode to inspect the constructed model prompt and whatever progress
-or reasoning the provider exposes:
+Use verbose mode to inspect the effective model and clipboard configuration,
+the constructed model prompt, and whatever progress or reasoning the provider
+exposes:
 
 ```sh
 aicmd -x summarize disk usage as one command

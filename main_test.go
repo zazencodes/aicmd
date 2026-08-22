@@ -169,7 +169,7 @@ func TestParseModelSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default spec %q should parse: %v", defaultModelSpec, err)
 	}
-	if spec.Provider != "codex" || spec.Model != "gpt-5.6-terra" || spec.Effort != "none" {
+	if spec.Provider != "openai-api" || spec.Model != "gpt-5.6-luna" || spec.Effort != "none" {
 		t.Errorf("unexpected parse: %+v", spec)
 	}
 
@@ -251,11 +251,17 @@ func TestAPIProviders(t *testing.T) {
 				wantPath := "/chat/completions"
 				if tc.name == "openai" {
 					wantPath = "/responses"
+				} else if tc.name == "claude" {
+					wantPath = "/messages"
 				}
 				if r.URL.Path != wantPath {
 					t.Errorf("path = %q, want %s", r.URL.Path, wantPath)
 				}
-				if got := r.Header.Get("Authorization"); got != "Bearer "+key {
+				if tc.name == "claude" {
+					if got := r.Header.Get("x-api-key"); got != key {
+						t.Errorf("x-api-key = %q", got)
+					}
+				} else if got := r.Header.Get("Authorization"); got != "Bearer "+key {
 					t.Errorf("Authorization = %q", got)
 				}
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -266,11 +272,18 @@ func TestAPIProviders(t *testing.T) {
 					io.WriteString(w, "event: response.reasoning_summary_text.delta\ndata: {\"type\":\"response.reasoning_summary_text.delta\",\"item_id\":\"r1\",\"output_index\":0,\"summary_index\":0,\"delta\":\"inspect files\",\"sequence_number\":1}\n\n")
 					io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"m1\",\"output_index\":0,\"content_index\":0,\"delta\":\"ls \",\"sequence_number\":2}\n\n")
 					io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"m1\",\"output_index\":0,\"content_index\":0,\"delta\":\"-la\",\"sequence_number\":3}\n\n")
-				} else {
-					io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ls \"},\"finish_reason\":\"\"}]}\n\n")
+				} else if tc.name == "gemini" {
+					io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"<thought>inspect files</thought>ls \"},\"finish_reason\":\"\"}]}\n\n")
 					io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"-la\"},\"finish_reason\":\"stop\"}]}\n\n")
+					io.WriteString(w, "data: [DONE]\n\n")
+				} else {
+					io.WriteString(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"inspect files\"}}\n\n")
+					io.WriteString(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ls \"}}\n\n")
+					io.WriteString(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"-la\"}}\n\n")
 				}
-				io.WriteString(w, "data: [DONE]\n\n")
+				if tc.name == "openai" {
+					io.WriteString(w, "data: [DONE]\n\n")
+				}
 			}))
 			defer server.Close()
 
@@ -287,6 +300,8 @@ func TestAPIProviders(t *testing.T) {
 			maxTokens := body["max_completion_tokens"]
 			if tc.name == "openai" {
 				maxTokens = body["max_output_tokens"]
+			} else if tc.name == "claude" {
+				maxTokens = body["max_tokens"]
 			}
 			if body["model"] != tc.spec.Model || maxTokens != float64(apiMaxCompletionTokens) {
 				t.Errorf("request body = %#v", body)
@@ -305,10 +320,18 @@ func TestAPIProviders(t *testing.T) {
 					t.Errorf("messages = %#v", messages)
 				}
 			}
-			if tc.name != "openai" && tc.wantEffort != "" && body["reasoning_effort"] != tc.wantEffort {
+			if tc.name == "gemini" {
+				extra, _ := body["extra_body"].(map[string]any)
+				google, _ := extra["google"].(map[string]any)
+				thinking, _ := google["thinking_config"].(map[string]any)
+				if thinking["thinking_level"] != tc.wantEffort || thinking["include_thoughts"] != true {
+					t.Errorf("thinking_config = %#v", thinking)
+				}
+			}
+			if tc.name != "openai" && tc.name != "gemini" && tc.wantEffort != "" && body["reasoning_effort"] != tc.wantEffort {
 				t.Errorf("reasoning_effort = %#v, want %q", body["reasoning_effort"], tc.wantEffort)
 			}
-			if tc.wantEffort == "" {
+			if tc.wantEffort == "" || tc.name == "gemini" {
 				if _, ok := body["reasoning_effort"]; ok {
 					t.Errorf("unexpected reasoning_effort in request: %#v", body)
 				}
@@ -318,9 +341,13 @@ func TestAPIProviders(t *testing.T) {
 				if out["effort"] != tc.spec.Effort {
 					t.Errorf("output_config = %#v", out)
 				}
+				thinking, _ := body["thinking"].(map[string]any)
+				if thinking["type"] != "adaptive" || thinking["display"] != "summarized" {
+					t.Errorf("thinking = %#v", thinking)
+				}
 			}
 			wants := []string{"make a listing", "assistant", "ls -la"}
-			if tc.name == "openai" {
+			if tc.name == "openai" || tc.name == "gemini" || tc.name == "claude" {
 				wants = append(wants, "reasoning", "inspect files")
 			}
 			for _, want := range wants {
@@ -329,6 +356,21 @@ func TestAPIProviders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAPIThinkingHelpers(t *testing.T) {
+	thoughts, answer := splitGeminiThoughts("<thought>inspect\nfiles</thought>ls -la")
+	if thoughts != "inspect\nfiles" || answer != "ls -la" {
+		t.Fatalf("splitGeminiThoughts = %q, %q", thoughts, answer)
+	}
+	for _, tc := range []struct {
+		effort string
+		want   int
+	}{{"low", 1024}, {"medium", 2048}, {"high", 3072}, {"max", 3584}} {
+		if got := anthropicThinkingBudget(tc.effort); got != tc.want {
+			t.Errorf("anthropicThinkingBudget(%q) = %d, want %d", tc.effort, got, tc.want)
+		}
 	}
 }
 
@@ -567,15 +609,17 @@ printf 'ls -la\n' > "$out"
 }
 
 func TestRunVerbose(t *testing.T) {
+	const testModel = "codex/gpt-5.6-terra/none"
 	cases := []struct {
 		name    string
 		argv    []string
 		verbose bool
 	}{
-		{"quiet", []string{"list", "files"}, false},
-		{"verbose short", []string{"-x", "list", "files"}, true},
-		{"verbose long", []string{"--verbose", "list", "files"}, true},
-		{"verbose after prompt", []string{"list", "files", "--verbose"}, true},
+		{"quiet", []string{"-m", testModel, "list", "files"}, false},
+		{"verbose short", []string{"-x", "-m", testModel, "list", "files"}, true},
+		{"verbose long", []string{"--verbose", "--model", testModel, "list", "files"}, true},
+		{"verbose after prompt", []string{"list", "files", "--verbose", "-m", testModel}, true},
+		{"verbose model override", []string{"-x", "-m", "codex/gpt-5/high", "list", "files"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -605,6 +649,14 @@ func TestRunVerbose(t *testing.T) {
 
 			stderr := errb.String()
 			if tc.verbose {
+				wantModel := testModel
+				if tc.name == "verbose model override" {
+					wantModel = "codex/gpt-5/high"
+				}
+				header := "configuration\nmodel = " + wantModel + "\nclipboard = false\n"
+				if !strings.HasPrefix(stderr, header) {
+					t.Errorf("verbose stderr missing configuration header %q:\n%s", header, stderr)
+				}
 				if want := "fake thinking line"; !strings.Contains(stderr, want) {
 					t.Errorf("verbose stderr missing %q:\n%s", want, stderr)
 				}

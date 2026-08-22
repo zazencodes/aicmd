@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"strings"
 
@@ -25,6 +30,8 @@ type apiProvider struct {
 	baseURL         string
 	reasoningEffort bool
 	responsesAPI    bool
+	geminiThinking  bool
+	anthropicAPI    bool
 	requestOptions  func(ModelSpec) []option.RequestOption
 }
 
@@ -32,6 +39,9 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 	key := os.Getenv(p.keyEnv)
 	if key == "" {
 		return "", fmt.Errorf("%s is not set", p.keyEnv)
+	}
+	if p.anthropicAPI {
+		return p.anthropicCommand(ctx, key, prompt, spec, trace)
 	}
 
 	opts := []option.RequestOption{option.WithAPIKey(key)}
@@ -47,16 +57,22 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 		Model:               openai.ChatModel(spec.Model),
 		MaxCompletionTokens: openai.Int(apiMaxCompletionTokens),
 	}
-	if p.reasoningEffort {
+	if p.reasoningEffort && !(p.geminiThinking && trace.Enabled()) {
 		params.ReasoningEffort = openai.ReasoningEffort(spec.Effort)
 	}
 	var requestOpts []option.RequestOption
 	if p.requestOptions != nil {
 		requestOpts = p.requestOptions(spec)
 	}
+	if p.geminiThinking && trace.Enabled() {
+		requestOpts = append(requestOpts,
+			option.WithJSONSet("extra_body.google.thinking_config.thinking_level", spec.Effort),
+			option.WithJSONSet("extra_body.google.thinking_config.include_thoughts", true),
+		)
+	}
 
 	tracePrompt(trace, prompt)
-	if trace.Enabled() {
+	if trace.Enabled() && !p.geminiThinking {
 		trace.Log("assistant")
 	}
 	stream := client.Chat.Completions.NewStreaming(ctx, params, requestOpts...)
@@ -64,7 +80,7 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 
 	var output, refusal strings.Builder
 	var traced *lineWriter
-	if trace.Enabled() {
+	if trace.Enabled() && !p.geminiThinking {
 		traced = &lineWriter{fn: trace.Log}
 	}
 	for stream.Next() {
@@ -94,11 +110,161 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 	if output.Len() == 0 && refusal.Len() > 0 {
 		return "", fmt.Errorf("%s refused the request: %s", p.name, refusal.String())
 	}
+	answer := output.String()
+	if p.geminiThinking && trace.Enabled() {
+		var thoughts string
+		thoughts, answer = splitGeminiThoughts(answer)
+		if thoughts != "" {
+			trace.Log("reasoning")
+			for _, line := range strings.Split(strings.TrimSpace(thoughts), "\n") {
+				trace.Log(line)
+			}
+			trace.Log("")
+		}
+		trace.Log("assistant")
+		for _, line := range strings.Split(strings.TrimRight(answer, "\n"), "\n") {
+			trace.Log(line)
+		}
+	}
+	command, err := cleanCommand(answer)
+	if err != nil {
+		return "", fmt.Errorf("invalid %s output: %w", p.name, err)
+	}
+	return command, nil
+}
+
+// Gemini's compatibility stream wraps requested thought summaries in tags in
+// the content stream. Keep those summaries out of the generated command.
+func splitGeminiThoughts(s string) (string, string) {
+	var thoughts, answer strings.Builder
+	for {
+		before, rest, ok := strings.Cut(s, "<thought>")
+		answer.WriteString(before)
+		if !ok {
+			break
+		}
+		thought, after, closed := strings.Cut(rest, "</thought>")
+		if !closed {
+			answer.WriteString("<thought>")
+			answer.WriteString(rest)
+			break
+		}
+		thoughts.WriteString(thought)
+		s = after
+	}
+	return thoughts.String(), answer.String()
+}
+
+func (p *apiProvider) anthropicCommand(ctx context.Context, key, prompt string, spec ModelSpec, trace *Trace) (string, error) {
+	requestBody := map[string]any{
+		"model": spec.Model, "max_tokens": apiMaxCompletionTokens, "stream": true,
+		"messages": []map[string]string{{"role": "user", "content": prompt}},
+	}
+	if strings.Contains(spec.Model, "haiku") || strings.Contains(spec.Model, "4-5") {
+		requestBody["thinking"] = map[string]any{"type": "enabled", "budget_tokens": anthropicThinkingBudget(spec.Effort)}
+	} else {
+		requestBody["thinking"] = map[string]string{"type": "adaptive", "display": "summarized"}
+		requestBody["output_config"] = map[string]string{"effort": spec.Effort}
+	}
+	body, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(p.baseURL, "/")+"/messages", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("x-api-key", key)
+	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("content-type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", p.apiError(err, key)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return "", p.apiError(fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b))), key)
+	}
+
+	tracePrompt(trace, prompt)
+	var output strings.Builder
+	var thinkingTrace, outputTrace *lineWriter
+	if trace.Enabled() {
+		trace.Log("reasoning")
+		thinkingTrace = &lineWriter{fn: trace.Log}
+		outputTrace = &lineWriter{fn: trace.Log}
+	}
+	outputStarted := false
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 4096), 1<<20)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		var event struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Type     string `json:"type"`
+				Text     string `json:"text"`
+				Thinking string `json:"thinking"`
+			} `json:"delta"`
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event); err != nil {
+			return "", fmt.Errorf("%s failed: decode stream: %w", p.name, err)
+		}
+		if event.Type == "error" {
+			return "", p.apiError(errors.New(event.Error.Message), key)
+		}
+		switch event.Delta.Type {
+		case "thinking_delta":
+			if thinkingTrace != nil {
+				_, _ = thinkingTrace.Write([]byte(event.Delta.Thinking))
+			}
+		case "text_delta":
+			output.WriteString(event.Delta.Text)
+			if outputTrace != nil {
+				if !outputStarted {
+					thinkingTrace.flush()
+					trace.Log("")
+					trace.Log("assistant")
+					outputStarted = true
+				}
+				_, _ = outputTrace.Write([]byte(event.Delta.Text))
+			}
+		}
+	}
+	if thinkingTrace != nil && !outputStarted {
+		thinkingTrace.flush()
+	}
+	if outputTrace != nil {
+		outputTrace.flush()
+	}
+	if err := scanner.Err(); err != nil {
+		return "", p.apiError(err, key)
+	}
 	command, err := cleanCommand(output.String())
 	if err != nil {
 		return "", fmt.Errorf("invalid %s output: %w", p.name, err)
 	}
 	return command, nil
+}
+
+func anthropicThinkingBudget(effort string) int {
+	switch effort {
+	case "medium":
+		return 2048
+	case "high":
+		return 3072
+	case "xhigh", "max":
+		return 3584
+	default:
+		return 1024
+	}
 }
 
 // responsesCommand uses OpenAI's native Responses stream, which exposes
