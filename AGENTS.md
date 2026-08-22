@@ -61,8 +61,10 @@ never edit old ones.
   release/install process.
 - Choose the SemVer bump from user impact. Create an annotated tag whose
   message is the complete release note, for example
-  `git tag -a vX.Y.Z -F /tmp/aicmd-vX.Y.Z-notes.md`, then inspect it with
-  `git tag -n99 vX.Y.Z` before pushing. A version-only annotation is invalid.
+  `git tag -a vX.Y.Z --cleanup=verbatim -F /tmp/aicmd-vX.Y.Z-notes.md`, then
+  inspect it with `git tag -n99 vX.Y.Z` before pushing. `--cleanup=verbatim`
+  preserves Markdown headings that Git would otherwise treat as comments. A
+  version-only annotation is invalid.
 - The release workflow publishes the tag annotation verbatim with
   `--notes-from-tag`; do not use generated commit-list notes. If release notes
   need correction after publishing, edit the GitHub release directly without
