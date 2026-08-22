@@ -52,11 +52,11 @@ func (t *Trace) Log(line string) {
 // else lives behind the Provider implementation. A new provider is one file
 // defining its ProviderInfo and Provider, plus one registry entry.
 type ProviderInfo struct {
-	Name           string   // registry key, used as ModelSpec.Provider
-	Bin            string   // binary name on PATH
-	ThinkingLevels []string // valid `thinking` values in a ModelSpec
-	AuthHint       string   // appended to auth-looking errors
-	New            func() Provider
+	Name         string   // registry key, used as ModelSpec.Provider
+	Bin          string   // binary name on PATH
+	EffortLevels []string // valid `effort` values in a ModelSpec
+	AuthHint     string   // appended to auth-looking errors
+	New          func() Provider
 }
 
 // providerRegistry lists every provider, in display order for error messages.
@@ -96,18 +96,18 @@ func authHint(info ProviderInfo, msg string) string {
 	return msg
 }
 
-// ModelSpec is a provider/model/thinking triple, e.g. codex/gpt-5.6-terra/low.
-// The thinking level is validated against the provider's own list — each
+// ModelSpec is a provider/model/effort triple, e.g. codex/gpt-5.6-terra/low.
+// The effort level is validated against the provider's own list — each
 // backend accepts a different set.
 type ModelSpec struct {
 	Provider string
 	Model    string
-	Thinking string
+	Effort   string
 }
 
 func parseModelSpec(s string) (ModelSpec, error) {
 	parts := strings.Split(s, "/")
-	bad := fmt.Errorf("invalid model spec %q: want provider/model/thinking (e.g. %s)", s, defaultModelSpec)
+	bad := fmt.Errorf("invalid model spec %q: want provider/model/effort (e.g. %s)", s, defaultModelSpec)
 	if len(parts) != 3 {
 		return ModelSpec{}, bad
 	}
@@ -120,11 +120,11 @@ func parseModelSpec(s string) (ModelSpec, error) {
 	if info == nil {
 		return ModelSpec{}, fmt.Errorf("unknown provider %q (available: %s)", parts[0], providerNames())
 	}
-	if !slices.Contains(info.ThinkingLevels, parts[2]) {
-		return ModelSpec{}, fmt.Errorf("invalid thinking level %q for provider %s (want %s)",
-			parts[2], info.Name, strings.Join(info.ThinkingLevels, "|"))
+	if !slices.Contains(info.EffortLevels, parts[2]) {
+		return ModelSpec{}, fmt.Errorf("invalid effort level %q for provider %s (want %s)",
+			parts[2], info.Name, strings.Join(info.EffortLevels, "|"))
 	}
-	return ModelSpec{Provider: parts[0], Model: parts[1], Thinking: parts[2]}, nil
+	return ModelSpec{Provider: parts[0], Model: parts[1], Effort: parts[2]}, nil
 }
 
 // lineWriter splits a byte stream into lines and forwards each to fn;

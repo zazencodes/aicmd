@@ -151,7 +151,7 @@ func TestParseModelSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default spec %q should parse: %v", defaultModelSpec, err)
 	}
-	if spec.Provider != "codex" || spec.Model != "gpt-5.6-terra" || spec.Thinking != "none" {
+	if spec.Provider != "codex" || spec.Model != "gpt-5.6-terra" || spec.Effort != "none" {
 		t.Errorf("unexpected parse: %+v", spec)
 	}
 
@@ -164,7 +164,7 @@ func TestParseModelSpec(t *testing.T) {
 		"/gpt-5.6-terra/low",
 		"codex/gpt-5.6-terra/",
 		"nope/gpt-5.6-terra/low",   // unknown provider
-		"codex/gpt-5.6-terra/slow", // unknown thinking level
+		"codex/gpt-5.6-terra/slow", // unknown effort level
 	}
 	for _, s := range bad {
 		if _, err := parseModelSpec(s); err == nil {
@@ -173,7 +173,7 @@ func TestParseModelSpec(t *testing.T) {
 	}
 }
 
-func TestParseModelSpecPerProviderThinking(t *testing.T) {
+func TestParseModelSpecPerProviderEffort(t *testing.T) {
 	good := []string{
 		"agy/gemini-3.5-flash-low/low",
 		"agy/gemini-3.5-flash-low/high",
@@ -186,7 +186,7 @@ func TestParseModelSpecPerProviderThinking(t *testing.T) {
 		}
 	}
 
-	// Thinking levels are provider-specific: "none" is codex-only, agy tops
+	// Effort levels are provider-specific: "none" is codex-only, agy tops
 	// out at "high".
 	bad := []string{
 		"agy/gemini-3.5-flash-low/none",
@@ -585,7 +585,7 @@ func TestAgyCommand(t *testing.T) {
 
 	var traceBuf strings.Builder
 	tr := NewTrace(&traceBuf)
-	spec := ModelSpec{Provider: "agy", Model: "gemini-3.5-flash-low", Thinking: "low"}
+	spec := ModelSpec{Provider: "agy", Model: "gemini-3.5-flash-low", Effort: "low"}
 	got, err := (&Agy{}).Command(t.Context(), prompt, spec, tr)
 	if err != nil {
 		t.Fatal(err)
@@ -631,7 +631,7 @@ func TestAgyErrors(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			writeFakeAgy(t)
 			t.Setenv("AICMD_FAKE_MODE", mode)
-			spec := ModelSpec{Provider: "agy", Model: "m", Thinking: "low"}
+			spec := ModelSpec{Provider: "agy", Model: "m", Effort: "low"}
 			_, err := (&Agy{}).Command(t.Context(), "p", spec, nil)
 			if err == nil {
 				t.Fatal("expected an error")
@@ -686,7 +686,7 @@ func TestClaudeCommand(t *testing.T) {
 
 	var traceBuf strings.Builder
 	tr := NewTrace(&traceBuf)
-	spec := ModelSpec{Provider: "claude", Model: "haiku", Thinking: "high"}
+	spec := ModelSpec{Provider: "claude", Model: "haiku", Effort: "high"}
 	got, err := (&Claude{}).Command(t.Context(), prompt, spec, tr)
 	if err != nil {
 		t.Fatal(err)
@@ -721,7 +721,7 @@ func TestClaudeStripsAnthropicAPIKey(t *testing.T) {
 	t.Setenv("AICMD_FAKE_MODE", "success")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-dead-key")
 
-	spec := ModelSpec{Provider: "claude", Model: "haiku", Thinking: "low"}
+	spec := ModelSpec{Provider: "claude", Model: "haiku", Effort: "low"}
 	if _, err := (&Claude{}).Command(t.Context(), "p", spec, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +742,7 @@ func TestClaudeErrors(t *testing.T) {
 		t.Run(tc.mode, func(t *testing.T) {
 			writeFakeClaude(t)
 			t.Setenv("AICMD_FAKE_MODE", tc.mode)
-			spec := ModelSpec{Provider: "claude", Model: "haiku", Thinking: "low"}
+			spec := ModelSpec{Provider: "claude", Model: "haiku", Effort: "low"}
 			_, err := (&Claude{}).Command(t.Context(), "p", spec, nil)
 			if err == nil {
 				t.Fatal("expected an error")

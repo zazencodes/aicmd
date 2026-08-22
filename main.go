@@ -32,7 +32,7 @@ your prompt so you can review it and press Enter.
 Config file: ~/.config/aicmd.toml
 
 Flags:
-  -m, --model <spec>  override the configured provider/model/thinking spec
+  -m, --model <spec>  override the configured provider/model/effort spec
   -x, --verbose       show the model prompt and thinking
   -v, --version       print version
   -h, --help          print help
@@ -87,7 +87,7 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	var model string
 	fs.StringVar(&model, "m", "", "shorthand for --model")
-	fs.StringVar(&model, "model", "", "model spec override: provider/model/thinking (e.g. "+defaultModelSpec+")")
+	fs.StringVar(&model, "model", "", "model spec override: provider/model/effort (e.g. "+defaultModelSpec+")")
 	var verbose bool
 	fs.BoolVar(&verbose, "x", false, "shorthand for --verbose")
 	fs.BoolVar(&verbose, "verbose", false, "show the prompt sent to the model and the model's thinking")

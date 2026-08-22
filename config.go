@@ -15,11 +15,12 @@ const defaultModelSpec = "codex/gpt-5.6-terra/none"
 // configKeys lists every valid config key, in display order.
 var configKeys = []string{"model", "clipboard"}
 
-// Config holds aicmd's settings, stored in ~/.config/aicmd.toml.
+// Config holds aicmd's settings, stored in $XDG_CONFIG_HOME/aicmd.toml
+// (or ~/.config/aicmd.toml when XDG_CONFIG_HOME is unset).
 // The file format is a minimal TOML subset: one `key = value` per line,
 // `#` comments, quoted strings and booleans only.
 type Config struct {
-	Model     string // provider/model/thinking
+	Model     string // provider/model/effort
 	Clipboard bool
 	set       map[string]bool // keys explicitly present in the file
 }
@@ -207,10 +208,10 @@ func parseBool(v string) (bool, error) {
 const configUsage = `usage:
   aicmd config list              show all settings
   aicmd config get <key>         print one setting
-  aicmd config set <key> <value> update ~/.config/aicmd.toml
+  aicmd config set <key> <value> update the config file
 
 keys:
-  model       provider/model/thinking, e.g. codex/gpt-5.6-terra/low
+  model       provider/model/effort, e.g. codex/gpt-5.6-terra/low
   clipboard   on | off
 `
 

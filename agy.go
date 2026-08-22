@@ -11,14 +11,14 @@ import (
 )
 
 var agyInfo = ProviderInfo{
-	Name:      "agy",
-	Bin:       "agy",
+	Name: "agy",
+	Bin:  "agy",
 	// agy --effort accepts only these (verified on 1.1.17); there is no
 	// "none" — minimal reasoning is "low" or an effort-suffixed model name
 	// like gemini-3.5-flash-low.
-	ThinkingLevels: []string{"low", "medium", "high"},
-	AuthHint:       "start `agy` interactively to re-authenticate",
-	New:            func() Provider { return &Agy{} },
+	EffortLevels: []string{"low", "medium", "high"},
+	AuthHint:     "start `agy` interactively to re-authenticate",
+	New:          func() Provider { return &Agy{} },
 }
 
 // Agy implements Provider by shelling out to the agy CLI (Google
@@ -60,8 +60,8 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
-	if spec.Thinking != "" {
-		args = append(args, "--effort", spec.Thinking)
+	if spec.Effort != "" {
+		args = append(args, "--effort", spec.Effort)
 	}
 	// Flag-order trap: agy's -p is a Go-style string flag whose value is the
 	// prompt, so in `-p --model X 'prompt'` it swallows "--model" as its

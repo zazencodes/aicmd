@@ -13,12 +13,12 @@ import (
 )
 
 var claudeInfo = ProviderInfo{
-	Name:      "claude",
-	Bin:       "claude",
+	Name: "claude",
+	Bin:  "claude",
 	// claude --effort per `claude --help` (2.1.238); no "none".
-	ThinkingLevels: []string{"low", "medium", "high", "xhigh", "max"},
-	AuthHint:       "run `claude auth login` to re-authenticate",
-	New:            func() Provider { return &Claude{} },
+	EffortLevels: []string{"low", "medium", "high", "xhigh", "max"},
+	AuthHint:     "run `claude auth login` to re-authenticate",
+	New:          func() Provider { return &Claude{} },
 }
 
 // Claude implements Provider by shelling out to the claude CLI (Claude
@@ -48,8 +48,8 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
-	if spec.Thinking != "" {
-		args = append(args, "--effort", spec.Thinking)
+	if spec.Effort != "" {
+		args = append(args, "--effort", spec.Effort)
 	}
 
 	cmd := exec.CommandContext(ctx, claudeInfo.Bin, args...)

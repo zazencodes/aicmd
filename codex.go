@@ -12,14 +12,14 @@ import (
 )
 
 var codexInfo = ProviderInfo{
-	Name:      "codex",
-	Bin:       "codex",
+	Name: "codex",
+	Bin:  "codex",
 	// Reasoning-effort values accepted by current codex models (verified
 	// against gpt-5.6-terra and gpt-5.6-luna). aicmd passes the string
 	// through; the API enforces per-model support.
-	ThinkingLevels: []string{"none", "low", "medium", "high", "xhigh", "max"},
-	AuthHint:       "run `codex login` to re-authenticate",
-	New:            func() Provider { return &Codex{} },
+	EffortLevels: []string{"none", "low", "medium", "high", "xhigh", "max"},
+	AuthHint:     "run `codex login` to re-authenticate",
+	New:          func() Provider { return &Codex{} },
 }
 
 // Codex implements Provider by shelling out to the codex CLI,
@@ -46,8 +46,8 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	if spec.Model != "" {
 		args = append(args, "-m", spec.Model)
 	}
-	if spec.Thinking != "" {
-		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(spec.Thinking))
+	if spec.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(spec.Effort))
 	}
 	if trace.Enabled() {
 		// Off by default under --ignore-user-config; needed for the
