@@ -13,16 +13,18 @@ import (
 const defaultModelSpec = "openai-api/gpt-5.6-luna/none"
 
 // configKeys lists every valid config key, in display order.
-var configKeys = []string{"model", "clipboard"}
+var configKeys = []string{"model", "clipboard", "ollama.local_url", "llama.local_url"}
 
 // Config holds aicmd's settings, stored in $XDG_CONFIG_HOME/aicmd.toml
 // (or ~/.config/aicmd.toml when XDG_CONFIG_HOME is unset).
 // The file format is a minimal TOML subset: one `key = value` per line,
-// `#` comments, quoted strings and booleans only.
+// two provider tables, `#` comments, quoted strings and booleans only.
 type Config struct {
-	Model     string // provider/model/effort
-	Clipboard bool
-	set       map[string]bool // keys explicitly present in the file
+	Model          string // provider/model/effort
+	Clipboard      bool
+	OllamaLocalURL string
+	LlamaLocalURL  string
+	set            map[string]bool // keys explicitly present in the file
 }
 
 func configPath() (string, error) {
@@ -51,9 +53,20 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return cfg, fmt.Errorf("reading config: %w", err)
 	}
+	section := ""
 	for n, raw := range strings.Split(string(b), "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			if !strings.HasSuffix(line, "]") || strings.Contains(line[1:len(line)-1], "[") {
+				return cfg, fmt.Errorf("%s:%d: malformed table %q", path, n+1, line)
+			}
+			section = line[1 : len(line)-1]
+			if section != "ollama" && section != "llama" {
+				return cfg, fmt.Errorf("%s:%d: unknown table %q", path, n+1, section)
+			}
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
@@ -61,6 +74,9 @@ func loadConfig() (Config, error) {
 			return cfg, fmt.Errorf("%s:%d: malformed line %q (want key = value)", path, n+1, line)
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if section != "" {
+			key = section + "." + key
+		}
 		if err := cfg.parseValue(key, value); err != nil {
 			return cfg, fmt.Errorf("%s:%d: %w", path, n+1, err)
 		}
@@ -84,6 +100,24 @@ func (c *Config) parseValue(key, value string) error {
 			return err
 		}
 		c.Clipboard = b
+	case "ollama.local_url":
+		s, err := parseTOMLString(value)
+		if err != nil {
+			return err
+		}
+		if err := validateLocalURL(s); err != nil {
+			return err
+		}
+		c.OllamaLocalURL = s
+	case "llama.local_url":
+		s, err := parseTOMLString(value)
+		if err != nil {
+			return err
+		}
+		if err := validateLocalURL(s); err != nil {
+			return err
+		}
+		c.LlamaLocalURL = s
 	default:
 		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
 	}
@@ -104,6 +138,16 @@ func (c *Config) setValue(key, value string) error {
 			return err
 		}
 		c.Clipboard = b
+	case "ollama.local_url":
+		if err := validateLocalURL(value); err != nil {
+			return err
+		}
+		c.OllamaLocalURL = value
+	case "llama.local_url":
+		if err := validateLocalURL(value); err != nil {
+			return err
+		}
+		c.LlamaLocalURL = value
 	default:
 		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
 	}
@@ -121,6 +165,16 @@ func (c Config) value(key string) (string, error) {
 			return "on", nil
 		}
 		return "off", nil
+	case "ollama.local_url":
+		if c.OllamaLocalURL == "" {
+			return ollamaDefaultBaseURL, nil
+		}
+		return c.OllamaLocalURL, nil
+	case "llama.local_url":
+		if c.LlamaLocalURL == "" {
+			return llamaDefaultBaseURL, nil
+		}
+		return c.LlamaLocalURL, nil
 	}
 	return "", fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
 }
@@ -136,7 +190,7 @@ func (c Config) save() error {
 	}
 	var b strings.Builder
 	b.WriteString("# aicmd configuration\n")
-	for _, k := range configKeys {
+	for _, k := range configKeys[:2] {
 		if !c.set[k] {
 			continue
 		}
@@ -146,6 +200,17 @@ func (c Config) save() error {
 		case "clipboard":
 			fmt.Fprintf(&b, "clipboard = %t\n", c.Clipboard)
 		}
+	}
+	for _, section := range []struct {
+		name, key, value string
+	}{
+		{"ollama", "ollama.local_url", c.OllamaLocalURL},
+		{"llama", "llama.local_url", c.LlamaLocalURL},
+	} {
+		if !c.set[section.key] {
+			continue
+		}
+		fmt.Fprintf(&b, "\n[%s]\nlocal_url = %q\n", section.name, section.value)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".aicmd.toml-*")
 	if err != nil {
@@ -178,7 +243,7 @@ func (c Config) save() error {
 // No escape sequences — model specs never contain quotes or backslashes.
 func parseTOMLString(v string) (string, error) {
 	if !strings.HasPrefix(v, `"`) {
-		return "", fmt.Errorf("model must be a quoted string, got %q", v)
+		return "", fmt.Errorf("value must be a quoted string, got %q", v)
 	}
 	end := strings.LastIndex(v, `"`)
 	if end == 0 {
@@ -188,6 +253,13 @@ func parseTOMLString(v string) (string, error) {
 		return "", fmt.Errorf("unexpected content after string: %q", rest)
 	}
 	return v[1:end], nil
+}
+
+func validateLocalURL(value string) error {
+	if !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
+		return fmt.Errorf("local_url must start with http:// or https://, got %q", value)
+	}
+	return nil
 }
 
 // parseBool accepts true/false (TOML style) and on/off (CLI style),
@@ -213,6 +285,8 @@ const configUsage = `usage:
 keys:
   model       provider/model/effort, e.g. codex/gpt-5.6-terra/low
   clipboard   on | off
+  ollama.local_url    Ollama OpenAI-compatible endpoint
+  llama.local_url   llama.cpp OpenAI-compatible endpoint
 `
 
 func runConfig(args []string, stdout, stderr io.Writer) error {

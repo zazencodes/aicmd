@@ -89,6 +89,7 @@ type ProviderInfo struct {
 var providerRegistry = []ProviderInfo{
 	codexInfo, agyInfo, claudeInfo,
 	openAIAPIInfo, geminiAPIInfo, claudeAPIInfo,
+	ollamaInfo, llamaInfo,
 }
 
 func findProvider(name string) *ProviderInfo {

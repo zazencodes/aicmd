@@ -3,6 +3,9 @@
 Turn plain English into a shell command without leaving your terminal.
 
 ```console
+>>> aicmd <description of command...>
+<ai-generated command>    <-- inserted into terminal, ready to execute
+
 >>> aicmd spin down the app on 8080
 pids=$(lsof -ti tcp:8080); [ -z "$pids" ] || kill $pids
 
@@ -102,27 +105,27 @@ API-backed providers use environment variables for credentials:
 
 ```sh
 export OPENAI_API_KEY=...
-aicmd -m openai-api/gpt-5.6/low list large files
+aicmd -m openai-api/gpt-5.6/low <your request>
 
 export GEMINI_API_KEY=...
-aicmd -m gemini-api/gemini-3.7-flash/low list large files
+aicmd -m gemini-api/gemini-3.7-flash/low <your request>
 
 export ANTHROPIC_API_KEY=...
-aicmd -m claude-api/claude-sonnet-4-6/low list large files
+aicmd -m claude-api/claude-sonnet-4-6/low <your request>
 ```
 
-## Requirements
+Local models are available through Ollama and llama.cpp:
 
-- macOS or Linux (amd64/arm64). On modern Linux, automatic insertion into
-  the shell prompt may be disabled by the kernel; `aicmd` falls back to
-  printing the command. See [docs/portability.md](docs/portability.md) for
-  platform support notes
+```sh
+ollama serve
+aicmd -m ollama/gemma4:e2b/none <your request>
 
-- Either a supported provider CLI, installed and authenticated:
-  [Codex CLI](https://github.com/openai/codex) (`codex login`), `agy`
-  (Google Antigravity / Gemini), or `claude` (Claude Code,
-  `claude auth login`); or an API key in `OPENAI_API_KEY`, `GEMINI_API_KEY`,
-  or `ANTHROPIC_API_KEY` for the corresponding API provider.
+llama-server -hf ggml-org/gemma-3-4b-it-GGUF --alias gemma-3-4b-it
+aicmd -m llama/gemma-3-4b-it/none <your request>
+```
+
+See the [local LLM guide](docs/local-llms.md) for server setup, endpoint
+overrides, authentication, and provider differences.
 
 ## Development
 
@@ -142,10 +145,13 @@ tag builds the 4 targets, packages `aicmd_<os>_<arch>.tar.gz` +
 
 ## Documentation
 
+- [Requirements](docs/requirements.md) — supported platforms and CLI, hosted
+  API, and local LLM inference options
 - [Usage guide](docs/usage.md) — prompts, flags, output behavior, safety, and
   provider troubleshooting
 - [Configuration guide](docs/configuration.md) — settings, model specs,
   provider differences, clipboard support, and config file format
+- [Local LLMs](docs/local-llms.md) — Ollama and llama.cpp setup and configuration
 - [Platform support](docs/portability.md) — terminal injection behavior on
   macOS, Linux, and Windows
 - [Architecture decision records](docs/adr/README.md) — lasting design

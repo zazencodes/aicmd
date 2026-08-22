@@ -27,8 +27,10 @@ type apiProvider struct {
 	name            string
 	authHint        string
 	keyEnv          string
+	keyOptional     bool
 	baseURL         string
 	reasoningEffort bool
+	legacyMaxTokens bool
 	responsesAPI    bool
 	geminiThinking  bool
 	anthropicAPI    bool
@@ -37,8 +39,11 @@ type apiProvider struct {
 
 func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error) {
 	key := os.Getenv(p.keyEnv)
-	if key == "" {
+	if key == "" && !p.keyOptional {
 		return "", fmt.Errorf("%s is not set", p.keyEnv)
+	}
+	if key == "" {
+		key = "aicmd-local"
 	}
 	if p.anthropicAPI {
 		return p.anthropicCommand(ctx, key, prompt, spec, trace)
@@ -53,9 +58,13 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 		return p.responsesCommand(ctx, client, prompt, spec, trace)
 	}
 	params := openai.ChatCompletionNewParams{
-		Messages:            []openai.ChatCompletionMessageParamUnion{openai.UserMessage(prompt)},
-		Model:               openai.ChatModel(spec.Model),
-		MaxCompletionTokens: openai.Int(apiMaxCompletionTokens),
+		Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage(prompt)},
+		Model:    openai.ChatModel(spec.Model),
+	}
+	if p.legacyMaxTokens {
+		params.MaxTokens = openai.Int(apiMaxCompletionTokens)
+	} else {
+		params.MaxCompletionTokens = openai.Int(apiMaxCompletionTokens)
 	}
 	if p.reasoningEffort && !(p.geminiThinking && trace.Enabled()) {
 		params.ReasoningEffort = openai.ReasoningEffort(spec.Effort)

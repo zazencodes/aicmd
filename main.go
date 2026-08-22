@@ -142,6 +142,9 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if configurable, ok := prov.(interface{ configure(Config) }); ok {
+		configurable.configure(cfg)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

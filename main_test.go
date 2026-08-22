@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	// Tests opt in with fake keys only after redirecting the provider to a
 	// loopback httptest server. Never let ambient credentials authorize a
 	// billable request if a test forgets that setup.
-	for _, key := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"} {
+	for _, key := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_API_KEY", "LLAMA_API_KEY"} {
 		_ = os.Unsetenv(key)
 	}
 	os.Exit(m.Run())
@@ -204,6 +204,9 @@ func TestParseModelSpecPerProviderEffort(t *testing.T) {
 		"openai-api/gpt-5.6-luna/medium",
 		"gemini-api/gemini-3.7-flash/low",
 		"claude-api/claude-sonnet-4-6/xhigh",
+		"ollama/qwen3-coder:30b/none",
+		"ollama/qwen3-coder:30b/high",
+		"llama/local/none",
 	}
 	for _, s := range good {
 		if _, err := parseModelSpec(s); err != nil {
@@ -222,6 +225,8 @@ func TestParseModelSpecPerProviderEffort(t *testing.T) {
 		"gemini-api/gemini-3.7-flash/minimal",
 		"gemini-api/gemini-3.7-flash/xhigh",
 		"claude-api/claude-sonnet-4-6/none",
+		"ollama/qwen3-coder:30b/xhigh",
+		"llama/local/low",
 	}
 	for _, s := range bad {
 		if _, err := parseModelSpec(s); err == nil {
@@ -396,6 +401,76 @@ func TestAPIProviderErrors(t *testing.T) {
 	}
 }
 
+func TestLocalAPIProviders(t *testing.T) {
+	tests := []struct {
+		name       string
+		info       ProviderInfo
+		keyEnv     string
+		spec       ModelSpec
+		wantEffort string
+	}{
+		{"ollama", ollamaInfo, "OLLAMA_API_KEY", ModelSpec{"ollama", "qwen3-coder:30b", "medium"}, "medium"},
+		{"llama", llamaInfo, "LLAMA_API_KEY", ModelSpec{"llama", "local", "none"}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/chat/completions" {
+					t.Errorf("path = %q", r.URL.Path)
+				}
+				if got := r.Header.Get("Authorization"); got != "Bearer aicmd-local" {
+					t.Errorf("Authorization = %q", got)
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ls -la\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			p := tc.info.New().(*apiProvider)
+			cfg := Config{}
+			if tc.name == "ollama" {
+				cfg.OllamaLocalURL = server.URL + "/v1/"
+			} else {
+				cfg.LlamaLocalURL = server.URL + "/v1/"
+			}
+			p.configure(cfg)
+			got, err := p.Command(t.Context(), "list files", tc.spec, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != "ls -la" || body["model"] != tc.spec.Model {
+				t.Errorf("command = %q, body = %#v", got, body)
+			}
+			if body["max_tokens"] != float64(apiMaxCompletionTokens) {
+				t.Errorf("max_tokens = %#v", body["max_tokens"])
+			}
+			if _, ok := body["max_completion_tokens"]; ok {
+				t.Errorf("unexpected max_completion_tokens: %#v", body)
+			}
+			if effort, ok := body["reasoning_effort"]; ok != (tc.wantEffort != "") || (ok && effort != tc.wantEffort) {
+				t.Errorf("reasoning_effort = %#v, want %q", effort, tc.wantEffort)
+			}
+
+			t.Setenv(tc.keyEnv, "provider-secret")
+			p.baseURL = server.URL + "/v1/"
+			server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("Authorization"); got != "Bearer provider-secret" {
+					t.Errorf("Authorization = %q", got)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"pwd\"}}]}\n\ndata: [DONE]\n\n")
+			})
+			if _, err := p.Command(t.Context(), "where", tc.spec, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestAPIProviderCancellation(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "key")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -462,6 +537,15 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if cfg.Clipboard {
 		t.Error("clipboard should default to off")
 	}
+	for key, want := range map[string]string{
+		"ollama.local_url": ollamaDefaultBaseURL,
+		"llama.local_url":  llamaDefaultBaseURL,
+	} {
+		got, err := cfg.value(key)
+		if err != nil || got != want {
+			t.Errorf("%s default = %q, %v; want %q", key, got, err, want)
+		}
+	}
 	if len(cfg.set) != 0 {
 		t.Errorf("no keys should be marked set, got %v", cfg.set)
 	}
@@ -480,6 +564,12 @@ func TestConfigSetSaveLoadRoundTrip(t *testing.T) {
 	if err := cfg.setValue("clipboard", "on"); err != nil {
 		t.Fatal(err)
 	}
+	if err := cfg.setValue("ollama.local_url", "http://ollama.test:11434/v1/"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.setValue("llama.local_url", "https://llama.test/v1/"); err != nil {
+		t.Fatal(err)
+	}
 	if err := cfg.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -492,12 +582,17 @@ func TestConfigSetSaveLoadRoundTrip(t *testing.T) {
 	if !strings.Contains(text, "clipboard = true") {
 		t.Errorf("saved file missing clipboard line:\n%s", text)
 	}
+	if !strings.Contains(text, "[ollama]\nlocal_url = \"http://ollama.test:11434/v1/\"") ||
+		!strings.Contains(text, "[llama]\nlocal_url = \"https://llama.test/v1/\"") {
+		t.Errorf("saved file missing provider tables:\n%s", text)
+	}
 
 	cfg2, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg2.Model != "codex/gpt-5/medium" || !cfg2.Clipboard {
+	if cfg2.Model != "codex/gpt-5/medium" || !cfg2.Clipboard ||
+		cfg2.OllamaLocalURL != "http://ollama.test:11434/v1/" || cfg2.LlamaLocalURL != "https://llama.test/v1/" {
 		t.Errorf("reload mismatch: %+v", cfg2)
 	}
 }
@@ -509,6 +604,7 @@ func TestConfigSetRejectsBadValues(t *testing.T) {
 		{"model", "not-a-spec"},
 		{"model", "codex/gpt-5/slow"},
 		{"clipboard", "yes"},
+		{"ollama.local_url", "localhost:11434/v1"},
 		{"nope", "x"},
 	} {
 		if err := cfg.setValue(kv[0], kv[1]); err == nil {
@@ -524,6 +620,8 @@ func TestLoadConfigStrict(t *testing.T) {
 		"unknown_key = 1\n",
 		"model = unquoted\n",
 		"clipboard = maybe\n",
+		"[ollama]\nlocal_url = \"file:///tmp/socket\"\n",
+		"[unknown]\nlocal_url = \"http://localhost\"\n",
 	} {
 		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)

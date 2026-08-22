@@ -8,6 +8,8 @@ is absent, `aicmd` uses its built-in defaults.
 | --- | --- | --- |
 | `model` | `openai-api/gpt-5.6-luna/none` | Provider, model, and reasoning effort |
 | `clipboard` | `false` | Also copy every generated command to the clipboard |
+| `ollama.local_url` | `http://127.0.0.1:11434/v1/` | Ollama's OpenAI-compatible endpoint |
+| `llama.local_url` | `http://127.0.0.1:8080/v1/` | llama.cpp's OpenAI-compatible endpoint |
 
 ## Manage settings from the CLI
 
@@ -19,6 +21,7 @@ aicmd config get model
 aicmd config get clipboard
 aicmd config set model codex/gpt-5.6-terra/medium
 aicmd config set clipboard on
+aicmd config set ollama.local_url http://server.example:11434/v1/
 ```
 
 `config list` marks values coming from built-in defaults. `config get` prints
@@ -53,12 +56,19 @@ A complete file looks like this:
 ```toml
 model = "openai-api/gpt-5.6-luna/none"
 clipboard = false
+
+[ollama]
+local_url = "http://127.0.0.1:11434/v1/"
+
+[llama]
+local_url = "http://127.0.0.1:8080/v1/"
 ```
 
 The parser intentionally supports only the subset needed by `aicmd`: one
-`key = value` per line, blank lines, `#` comments, quoted model strings, and
-boolean clipboard values. It is not a general TOML parser. Unknown keys,
-unquoted model values, malformed lines, and unsupported values are errors.
+`key = value` per line, the `[ollama]` and `[llama]` tables, blank lines,
+`#` comments, quoted strings, and boolean clipboard values. It is not a
+general TOML parser. Unknown keys or tables, unquoted string values, malformed
+lines, and unsupported values are errors.
 The CLI accepts `on`/`off` for booleans; files accept `true`/`false` and also
 tolerate `on`/`off`.
 
@@ -82,6 +92,8 @@ claude/haiku/low
 openai-api/gpt-5.6/low
 gemini-api/gemini-3.7-flash/low
 claude-api/claude-sonnet-4-6/low
+ollama/qwen3-coder:30b/low
+llama/gemma-3-4b-it/none
 ```
 
 The provider and effort are validated locally. The provider CLI or its service
@@ -96,6 +108,8 @@ validates the model name, since model catalogs change independently of
 | `openai-api` | `gpt-5.6-sol` (`gpt-5.6` alias), `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `gemini-api` | `gemini-3.7-flash` | `low`, `medium`, `high` |
 | `claude-api` | `claude-sonnet-4-6` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `ollama` | any installed Ollama model | `none`, `low`, `medium`, `high` |
+| `llama` | e.g. a `gemma-3-4b-it` llama.cpp alias | `none` |
 
 These model names are examples, not a fixed catalog. Codex passes model names
 through for server-side validation. Claude's tier aliases track the release
@@ -145,6 +159,11 @@ With `--verbose`, API providers show the prompt, available thinking summary,
 and streamed answer. Gemini requests thought summaries only in verbose mode.
 Claude uses adaptive thinking on current models and the minimum 1,024-token
 legacy thinking budget on Haiku 4.5 and other 4.5 models when effort is `low`.
+
+Ollama and llama.cpp also use the OpenAI SDK, but connect to local or
+self-hosted endpoints and do not require credentials by default. Their URLs
+and optional provider-specific API keys are covered in the
+[local LLM guide](local-llms.md).
 
 ## Clipboard support
 
