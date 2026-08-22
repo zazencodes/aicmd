@@ -185,3 +185,9 @@ tag builds the 4 targets, packages `aicmd_<os>_<arch>.tar.gz` +
   decisions and repository guardrails
 - [Modular provider architecture](docs/modular-providers-spec.md) — the
   implemented design specification for provider integrations
+
+## Release notes
+
+Each [GitHub release](https://github.com/zazencodes/aicmd/releases) includes a
+curated summary of user-visible changes. The Git history remains the detailed
+engineering record.

@@ -38,7 +38,7 @@ here.
 - Config additions go through `configKeys` in `config.go` and need both
   `parseValue` (file) and `setValue` (CLI, validated) arms, plus tests.
 - The `-m` flag and the `model` config key share one spec string format:
-  `provider/model/thinking`, validated in `provider.go`.
+  `provider/model/effort`, validated in `provider.go`.
 
 ## Architecture decision records (ADRs)
 
@@ -48,6 +48,29 @@ per decision.
 If you make a new lasting design choice, add a new ADR (paragraph or two,
 decision + why + guardrails, no template). Reverse a decision with a new ADR;
 never edit old ones.
+
+## Release notes
+
+- There is no repository-wide changelog. Each GitHub release carries its own
+  curated notes, and commit history is the exhaustive engineering record.
+- Before tagging, review `git log` and `git diff` since the previous tag. Write
+  concise Markdown notes in a temporary file outside the repo. Describe user
+  outcomes, compatibility concerns, and upgrade steps—not individual commits
+  or implementation details. Omit internal refactors, tests, and
+  documentation-only corrections unless they materially affect users or the
+  release/install process.
+- Choose the SemVer bump from user impact. Create an annotated tag whose
+  message is the complete release note, for example
+  `git tag -a vX.Y.Z -F /tmp/aicmd-vX.Y.Z-notes.md`, then inspect it with
+  `git tag -n99 vX.Y.Z` before pushing. A version-only annotation is invalid.
+- The release workflow publishes the tag annotation verbatim with
+  `--notes-from-tag`; do not use generated commit-list notes. If release notes
+  need correction after publishing, edit the GitHub release directly without
+  moving or recreating the tag.
+- After the workflow succeeds, verify the release is neither draft nor
+  prerelease, all four archives and `checksums.txt` exist, the published notes
+  match the tag annotation, and the anonymous README install command installs
+  a binary reporting the new version.
 
 ## Guardrails
 
