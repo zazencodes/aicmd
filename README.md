@@ -3,21 +3,12 @@
 Turn plain English into a shell command without leaving your terminal.
 
 <p>
-  <a href="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml/badge.svg">
-  </a>
-  <a href="https://github.com/zazencodes/aicmd/releases/latest">
-    <img alt="Latest release" src="https://img.shields.io/github/v/release/zazencodes/aicmd?display_name=tag&sort=semver">
-  </a>
-  <a href="https://github.com/zazencodes/aicmd/releases">
-    <img alt="Downloads" src="https://img.shields.io/github/downloads/zazencodes/aicmd/total">
-  </a>
-  <a href="docs/requirements.md">
-    <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
-  </a>
+  <a href="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/zazencodes/aicmd/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/zazencodes/aicmd?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/zazencodes/aicmd/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/zazencodes/aicmd/total"></a>
 </p>
 
-```console
+```
 >>> aicmd <description of command...>
 <ai-generated command>    <-- inserted into terminal, ready to execute
 
