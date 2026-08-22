@@ -22,10 +22,8 @@ type Provider interface {
 	Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error)
 }
 
-// Trace is the verbose sink a Provider streams its log through. Providers
-// write raw lines; rendering decisions belong to the provider, not Trace,
-// so output stays uniform across integrations. A nil *Trace means quiet;
-// all methods are no-ops on it.
+// Trace is the verbose sink a Provider streams its log through. A nil *Trace
+// means quiet; all methods are no-ops on it.
 type Trace struct {
 	w  io.Writer
 	mu sync.Mutex
@@ -52,13 +50,24 @@ func (t *Trace) Log(line string) {
 	fmt.Fprintln(t.w, line)
 }
 
+// Section writes a visually distinct header followed by a blank line.
+func (t *Trace) Section(name string) {
+	if t == nil {
+		return
+	}
+	const width = 64
+	label := "── " + strings.ToUpper(name) + " "
+	t.Log(label + strings.Repeat("─", max(0, width-len([]rune(label)))))
+	t.Log("")
+}
+
 // tracePrompt makes stdin-only prompts visible before a provider's event
 // stream. Codex echoes its own prompt, while agy and claude do not.
 func tracePrompt(t *Trace, prompt string) {
 	if !t.Enabled() {
 		return
 	}
-	t.Log("user")
+	t.Section("user")
 	for _, line := range strings.Split(strings.TrimRight(prompt, "\n"), "\n") {
 		t.Log(line)
 	}

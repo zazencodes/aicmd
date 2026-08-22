@@ -73,7 +73,7 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 
 	tracePrompt(trace, prompt)
 	if trace.Enabled() && !p.geminiThinking {
-		trace.Log("assistant")
+		trace.Section("assistant")
 	}
 	stream := client.Chat.Completions.NewStreaming(ctx, params, requestOpts...)
 	defer stream.Close()
@@ -115,13 +115,13 @@ func (p *apiProvider) Command(ctx context.Context, prompt string, spec ModelSpec
 		var thoughts string
 		thoughts, answer = splitGeminiThoughts(answer)
 		if thoughts != "" {
-			trace.Log("reasoning")
+			trace.Section("reasoning")
 			for _, line := range strings.Split(strings.TrimSpace(thoughts), "\n") {
 				trace.Log(line)
 			}
 			trace.Log("")
 		}
-		trace.Log("assistant")
+		trace.Section("assistant")
 		for _, line := range strings.Split(strings.TrimRight(answer, "\n"), "\n") {
 			trace.Log(line)
 		}
@@ -191,7 +191,7 @@ func (p *apiProvider) anthropicCommand(ctx context.Context, key, prompt string, 
 	var output strings.Builder
 	var thinkingTrace, outputTrace *lineWriter
 	if trace.Enabled() {
-		trace.Log("reasoning")
+		trace.Section("reasoning")
 		thinkingTrace = &lineWriter{fn: trace.Log}
 		outputTrace = &lineWriter{fn: trace.Log}
 	}
@@ -231,7 +231,7 @@ func (p *apiProvider) anthropicCommand(ctx context.Context, key, prompt string, 
 				if !outputStarted {
 					thinkingTrace.flush()
 					trace.Log("")
-					trace.Log("assistant")
+					trace.Section("assistant")
 					outputStarted = true
 				}
 				_, _ = outputTrace.Write([]byte(event.Delta.Text))
@@ -287,7 +287,7 @@ func (p *apiProvider) responsesCommand(ctx context.Context, client openai.Client
 	var output, refusal strings.Builder
 	var reasoningTrace, outputTrace *lineWriter
 	if trace.Enabled() {
-		trace.Log("reasoning")
+		trace.Section("reasoning")
 		reasoningTrace = &lineWriter{fn: trace.Log}
 		outputTrace = &lineWriter{fn: trace.Log}
 	}
@@ -306,7 +306,7 @@ func (p *apiProvider) responsesCommand(ctx context.Context, client openai.Client
 				if !outputStarted {
 					reasoningTrace.flush()
 					trace.Log("")
-					trace.Log("assistant")
+					trace.Section("assistant")
 					outputStarted = true
 				}
 				_, _ = outputTrace.Write([]byte(delta))

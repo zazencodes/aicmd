@@ -149,9 +149,9 @@ func run(argv []string, stdin *os.File, stdout, stderr io.Writer) error {
 	var trace *Trace
 	if verbose {
 		trace = NewTrace(stderr)
-		trace.Log("configuration")
-		trace.Log("model = " + specStr)
-		trace.Log(fmt.Sprintf("clipboard = %t", cfg.Clipboard))
+		trace.Section("configuration")
+		trace.Log("model     " + specStr)
+		trace.Log(fmt.Sprintf("clipboard %t", cfg.Clipboard))
 		trace.Log("")
 	}
 	command, err := prov.Command(ctx, buildPrompt(request), spec, trace)

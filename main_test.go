@@ -131,7 +131,8 @@ func TestTrace(t *testing.T) {
 	tr := NewTrace(&b)
 	tr.Log("line one")
 	tr.Log("line two")
-	if got, want := b.String(), "line one\nline two\n"; got != want {
+	tr.Section("user")
+	if got, want := b.String(), "line one\nline two\n── USER "+strings.Repeat("─", 56)+"\n\n"; got != want {
 		t.Errorf("trace output = %q, want %q", got, want)
 	}
 }
@@ -346,9 +347,9 @@ func TestAPIProviders(t *testing.T) {
 					t.Errorf("thinking = %#v", thinking)
 				}
 			}
-			wants := []string{"make a listing", "assistant", "ls -la"}
+			wants := []string{"make a listing", "── ASSISTANT ", "ls -la"}
 			if tc.name == "openai" || tc.name == "gemini" || tc.name == "claude" {
-				wants = append(wants, "reasoning", "inspect files")
+				wants = append(wants, "── REASONING ", "inspect files")
 			}
 			for _, want := range wants {
 				if !strings.Contains(trace.String(), want) {
@@ -653,7 +654,7 @@ func TestRunVerbose(t *testing.T) {
 				if tc.name == "verbose model override" {
 					wantModel = "codex/gpt-5/high"
 				}
-				header := "configuration\nmodel = " + wantModel + "\nclipboard = false\n"
+				header := "── CONFIGURATION " + strings.Repeat("─", 47) + "\n\nmodel     " + wantModel + "\nclipboard false\n"
 				if !strings.HasPrefix(stderr, header) {
 					t.Errorf("verbose stderr missing configuration header %q:\n%s", header, stderr)
 				}
