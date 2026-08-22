@@ -200,12 +200,39 @@ func TestParseModelSpecPerProviderThinking(t *testing.T) {
 	}
 }
 
-// useTempConfig points AICMD_CONFIG at a fresh path in a temp dir.
+// useTempConfig points XDG_CONFIG_HOME at a fresh directory.
 func useTempConfig(t *testing.T) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "aicmd.toml")
-	t.Setenv("AICMD_CONFIG", p)
-	return p
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	return filepath.Join(dir, "aicmd.toml")
+}
+
+func TestConfigPath(t *testing.T) {
+	t.Run("absolute XDG path", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", dir)
+		got, err := configPath()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(dir, "aicmd.toml"); got != want {
+			t.Errorf("configPath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("relative XDG path falls back", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("XDG_CONFIG_HOME", "relative/config")
+		got, err := configPath()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(home, ".config", "aicmd.toml"); got != want {
+			t.Errorf("configPath() = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestLoadConfigDefaults(t *testing.T) {
@@ -364,7 +391,7 @@ printf 'ls -la\n' > "$out"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AICMD_CODEX_BIN", bin)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func TestRunVerbose(t *testing.T) {
@@ -548,7 +575,7 @@ esac
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AICMD_AGY_BIN", bin)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func TestAgyCommand(t *testing.T) {
@@ -649,7 +676,7 @@ esac
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AICMD_CLAUDE_BIN", bin)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func TestClaudeCommand(t *testing.T) {

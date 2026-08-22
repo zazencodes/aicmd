@@ -20,11 +20,9 @@ here.
 
 - All tests live in `main_test.go`; table-driven tests are the local idiom.
 - Tests never touch the real provider CLIs or the user's real config:
-  `useTempConfig` points `AICMD_CONFIG` at a `t.TempDir()` path, and each
-  provider has a binary override env var (`AICMD_CODEX_BIN`, `AICMD_AGY_BIN`,
-  `AICMD_CLAUDE_BIN`) that can point at a fake script to test the shell-out
-  without burning quota. Use these hooks when adding tests for provider or
-  config behaviour.
+  `useTempConfig` points `XDG_CONFIG_HOME` at a `t.TempDir()`, and provider
+  tests prepend a directory of fake CLI scripts to `PATH`. Use these hooks
+  when adding tests for provider or config behaviour.
 
 ## Conventions
 

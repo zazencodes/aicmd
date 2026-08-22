@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"unicode"
@@ -54,8 +53,7 @@ func (t *Trace) Log(line string) {
 // defining its ProviderInfo and Provider, plus one registry entry.
 type ProviderInfo struct {
 	Name           string   // registry key, used as ModelSpec.Provider
-	Bin            string   // default binary name on PATH
-	BinEnvVar      string   // env override for tests, e.g. AICMD_AGY_BIN
+	Bin            string   // binary name on PATH
 	ThinkingLevels []string // valid `thinking` values in a ModelSpec
 	AuthHint       string   // appended to auth-looking errors
 	New            func() Provider
@@ -87,14 +85,6 @@ func getProvider(name string) (Provider, error) {
 		return nil, fmt.Errorf("unknown provider %q (available: %s)", name, providerNames())
 	}
 	return info.New(), nil
-}
-
-// providerBin resolves a provider's binary, honoring its env override.
-func providerBin(info ProviderInfo) string {
-	if b := os.Getenv(info.BinEnvVar); b != "" {
-		return b
-	}
-	return info.Bin
 }
 
 // authHint appends the provider's re-auth hint when msg smells like an

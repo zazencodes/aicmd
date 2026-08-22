@@ -13,7 +13,6 @@ import (
 var agyInfo = ProviderInfo{
 	Name:      "agy",
 	Bin:       "agy",
-	BinEnvVar: "AICMD_AGY_BIN",
 	// agy --effort accepts only these (verified on 1.1.17); there is no
 	// "none" — minimal reasoning is "low" or an effort-suffixed model name
 	// like gemini-3.5-flash-low.
@@ -80,7 +79,7 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 		return "", err
 	}
 
-	cmd := exec.CommandContext(ctx, providerBin(agyInfo), args...)
+	cmd := exec.CommandContext(ctx, agyInfo.Bin, args...)
 	cmd.Stdin = &stdin
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

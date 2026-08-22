@@ -25,8 +25,8 @@ type Config struct {
 }
 
 func configPath() (string, error) {
-	if p := os.Getenv("AICMD_CONFIG"); p != "" {
-		return p, nil
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "aicmd.toml"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

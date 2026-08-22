@@ -15,7 +15,6 @@ import (
 var claudeInfo = ProviderInfo{
 	Name:      "claude",
 	Bin:       "claude",
-	BinEnvVar: "AICMD_CLAUDE_BIN",
 	// claude --effort per `claude --help` (2.1.238); no "none".
 	ThinkingLevels: []string{"low", "medium", "high", "xhigh", "max"},
 	AuthHint:       "run `claude auth login` to re-authenticate",
@@ -53,7 +52,7 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 		args = append(args, "--effort", spec.Thinking)
 	}
 
-	cmd := exec.CommandContext(ctx, providerBin(claudeInfo), args...)
+	cmd := exec.CommandContext(ctx, claudeInfo.Bin, args...)
 	cmd.Stdin = strings.NewReader(prompt) // prompt via stdin, never argv
 	// Strip ANTHROPIC_API_KEY: when set, it takes precedence over the
 	// claude.ai OAuth login (by design, for CI), silently rerouting claude

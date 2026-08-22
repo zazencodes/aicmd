@@ -14,7 +14,6 @@ import (
 var codexInfo = ProviderInfo{
 	Name:      "codex",
 	Bin:       "codex",
-	BinEnvVar: "AICMD_CODEX_BIN",
 	// Reasoning-effort values accepted by current codex models (verified
 	// against gpt-5.6-terra and gpt-5.6-luna). aicmd passes the string
 	// through; the API enforces per-model support.
@@ -59,7 +58,7 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	// expose it in the process list and hit length limits.
 	args = append(args, "-")
 
-	cmd := exec.CommandContext(ctx, providerBin(codexInfo), args...)
+	cmd := exec.CommandContext(ctx, codexInfo.Bin, args...)
 	cmd.Stdin = strings.NewReader(prompt)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

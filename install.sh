@@ -106,6 +106,31 @@ if ! install -m 0755 aicmd "$PREFIX/aicmd" 2>/dev/null; then
 fi
 say "installed $PREFIX/aicmd ($TAG)"
 
+# --- default configuration -----------------------------------------------
+case "${XDG_CONFIG_HOME:-}" in
+	/*) CONFIG_DIR=$XDG_CONFIG_HOME ;;
+	*)  CONFIG_DIR=$HOME/.config ;;
+esac
+CONFIG_FILE=$CONFIG_DIR/aicmd.toml
+
+if [ -e "$CONFIG_FILE" ] || [ -L "$CONFIG_FILE" ]; then
+	say "found existing config at $CONFIG_FILE (preserved)"
+else
+	mkdir -p "$CONFIG_DIR"
+	cat <<'EOF' > "$CONFIG_FILE"
+# aicmd configuration
+# Docs: https://github.com/zazencodes/aicmd/blob/main/docs/configuration.md
+
+# Model spec: provider/model/effort
+# Supported providers: codex, agy, claude
+model = "codex/gpt-5.6-terra/none"
+
+# Also copy generated commands to the system clipboard
+clipboard = false
+EOF
+	say "created default config at $CONFIG_FILE"
+fi
+
 case ":$PATH:" in
 	*":$PREFIX:"*) ;;
 	*) warn "$PREFIX is not on your PATH" ;;

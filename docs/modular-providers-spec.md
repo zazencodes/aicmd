@@ -30,8 +30,7 @@ shared code beyond the registry itself.
 ```go
 type ProviderInfo struct {
     Name           string   // registry key, e.g. "agy"; used in ModelSpec.Provider
-    Bin            string   // default binary name on PATH, e.g. "agy"
-    BinEnvVar      string   // test/override hook, e.g. "AICMD_AGY_BIN"
+    Bin            string   // binary name on PATH, e.g. "agy"
     ThinkingLevels []string // valid `thinking` values for this provider
     AuthHint       string   // appended to auth-looking errors, e.g. "run `agy auth login`"
     New            func() Provider
@@ -42,8 +41,6 @@ type ProviderInfo struct {
   list providers in a stable, deliberate order.
 - The hardcoded `"(available: codex)"` strings in `getProvider` and
   `parseModelSpec` are replaced by joining registry names.
-- `AICMD_CODEX_BIN` keeps its exact name; new providers follow the
-  `AICMD_<NAME>_BIN` convention (`AICMD_AGY_BIN`, `AICMD_CLAUDE_BIN`).
 
 ### 3.2 Provider contract
 
@@ -101,7 +98,7 @@ don't duplicate them:
 - `provider.go` — interface, Trace, registry, `getProvider`, `ModelSpec`,
   `parseModelSpec` (validation delegated to registry).
 - `codex.go` — codex provider + its `ProviderInfo` (thinking levels
-  none|low|medium|high|xhigh|max, `AICMD_CODEX_BIN`, hint `codex login`).
+  none|low|medium|high|xhigh|max, hint `codex login`).
   Behavior unchanged.
 - `agy.go` — new, §4.
 - `claude.go` — new, §5.
@@ -173,8 +170,8 @@ Quiet mode emits nothing (agy writes nothing to stderr in normal runs).
 
 ### 4.7 ProviderInfo
 
-`Name: "agy"`, `Bin: "agy"`, `BinEnvVar: "AICMD_AGY_BIN"`,
-`ThinkingLevels: [low medium high]`, `AuthHint`: agy's re-login command —
+`Name: "agy"`, `Bin: "agy"`, `ThinkingLevels: [low medium high]`,
+`AuthHint`: agy's re-login command —
 confirm exact command during implementation (`agy auth` was not exercised in
 research; verify and use the real one).
 
@@ -215,7 +212,7 @@ limitation.
 
 ### 5.5 ProviderInfo
 
-`Name: "claude"`, `Bin: "claude"`, `BinEnvVar: "AICMD_CLAUDE_BIN"`,
+`Name: "claude"`, `Bin: "claude"`,
 `ThinkingLevels: [low medium high xhigh max]`, `AuthHint`: re-auth guidance
 (e.g. `claude /login` — confirm exact wording during implementation).
 
@@ -226,8 +223,8 @@ claude always uses its OAuth login (see
 
 ## 6. Testing
 
-All in `main_test.go`, table-driven, using the `BinEnvVar` hooks pointed at
-fake scripts (pattern already established with `AICMD_CODEX_BIN`).
+All in `main_test.go`, table-driven, using temporary directories of fake
+provider scripts prepended to `PATH`.
 
 Registry/validation:
 
