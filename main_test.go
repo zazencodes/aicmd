@@ -175,8 +175,8 @@ func TestParseModelSpec(t *testing.T) {
 
 func TestParseModelSpecPerProviderEffort(t *testing.T) {
 	good := []string{
-		"agy/gemini-3.5-flash-low/low",
-		"agy/gemini-3.5-flash-low/high",
+		"agy/gemini-3.7-flash/low",
+		"agy/gemini-3.7-flash/high",
 		"claude/haiku/low",
 		"claude/haiku/max",
 	}
@@ -189,8 +189,8 @@ func TestParseModelSpecPerProviderEffort(t *testing.T) {
 	// Effort levels are provider-specific: "none" is codex-only, agy tops
 	// out at "high".
 	bad := []string{
-		"agy/gemini-3.5-flash-low/none",
-		"agy/gemini-3.5-flash-low/xhigh",
+		"agy/gemini-3.7-flash/none",
+		"agy/gemini-3.7-flash/xhigh",
 		"claude/haiku/none",
 	}
 	for _, s := range bad {
@@ -585,7 +585,7 @@ func TestAgyCommand(t *testing.T) {
 
 	var traceBuf strings.Builder
 	tr := NewTrace(&traceBuf)
-	spec := ModelSpec{Provider: "agy", Model: "gemini-3.5-flash-low", Effort: "low"}
+	spec := ModelSpec{Provider: "agy", Model: "gemini-3.7-flash", Effort: "high"}
 	got, err := (&Agy{}).Command(t.Context(), prompt, spec, tr)
 	if err != nil {
 		t.Fatal(err)
@@ -604,7 +604,7 @@ func TestAgyCommand(t *testing.T) {
 	if n := len(args); n < 2 || args[n-2] != "-p" || args[n-1] != "" {
 		t.Errorf("argv must end with -p '', got %v", args)
 	}
-	for _, want := range []string{"--input-format", "stream-json", "--model", "gemini-3.5-flash-low", "--effort", "low"} {
+	for _, want := range []string{"--input-format", "stream-json", "--model", "gemini-3.7-flash-high", "--effort", "high"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("argv missing %q: %v", want, args)
 		}

@@ -14,8 +14,7 @@ var agyInfo = ProviderInfo{
 	Name: "agy",
 	Bin:  "agy",
 	// agy --effort accepts only these (verified on 1.1.17); there is no
-	// "none" — minimal reasoning is "low" or an effort-suffixed model name
-	// like gemini-3.5-flash-low.
+	// "none" — minimal reasoning is "low".
 	EffortLevels: []string{"low", "medium", "high"},
 	AuthHint:     "start `agy` interactively to re-authenticate",
 	New:          func() Provider { return &Agy{} },
@@ -58,7 +57,7 @@ type agyEvent struct {
 func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace *Trace) (string, error) {
 	args := []string{"--input-format", "stream-json", "--output-format", "stream-json"}
 	if spec.Model != "" {
-		args = append(args, "--model", spec.Model)
+		args = append(args, "--model", agyModel(spec))
 	}
 	if spec.Effort != "" {
 		args = append(args, "--effort", spec.Effort)
@@ -151,4 +150,17 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 		}
 		return "", fmt.Errorf("agy failed: stream closed without a result: %s", authHint(agyInfo, msg))
 	}
+}
+
+// agy exposes Gemini effort variants as separate model IDs as well as an
+// --effort flag. Keep that duplication out of aicmd's model spec.
+func agyModel(spec ModelSpec) string {
+	if !strings.HasPrefix(spec.Model, "gemini-") {
+		return spec.Model
+	}
+	model := spec.Model
+	for _, suffix := range []string{"-low", "-medium", "-high"} {
+		model = strings.TrimSuffix(model, suffix)
+	}
+	return model + "-" + spec.Effort
 }
