@@ -70,14 +70,17 @@ func tracePrompt(t *Trace, prompt string) {
 // defining its ProviderInfo and Provider, plus one registry entry.
 type ProviderInfo struct {
 	Name         string   // registry key, used as ModelSpec.Provider
-	Bin          string   // binary name on PATH
+	Bin          string   // binary name on PATH; empty for API providers
 	EffortLevels []string // valid `effort` values in a ModelSpec
 	AuthHint     string   // appended to auth-looking errors
 	New          func() Provider
 }
 
 // providerRegistry lists every provider, in display order for error messages.
-var providerRegistry = []ProviderInfo{codexInfo, agyInfo, claudeInfo}
+var providerRegistry = []ProviderInfo{
+	codexInfo, agyInfo, claudeInfo,
+	openAIAPIInfo, geminiAPIInfo, claudeAPIInfo,
+}
 
 func findProvider(name string) *ProviderInfo {
 	for i := range providerRegistry {

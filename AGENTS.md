@@ -11,10 +11,10 @@ here.
 - After any change to `.go` files, rebuild the repo-root binary with
   `make build` — `./aicmd` is what the user runs interactively and must
   never be left stale.
-- **Zero dependencies, stdlib only** — a hard constraint, see
-  `docs/adr/2026-08-20-zero-dependencies-stdlib-only.md`. Config parsing is a
-  hand-rolled minimal TOML subset; terminal ioctls use raw `syscall`, not
-  `x/term`.
+- Keep dependencies limited to the pinned official OpenAI Go SDK and its
+  transitives; see `docs/adr/2026-08-21-openai-sdk-api-providers.md`. Config
+  parsing remains a hand-rolled minimal TOML subset and terminal ioctls use
+  raw `syscall`, not `x/term`.
 
 ## Testing instructions
 

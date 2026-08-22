@@ -24,7 +24,9 @@ MacOS and Linux are supported.
 
 The generated command appears on a new line, ready to send. You can review, modify and run it as you like.
 
-It's powered by the CLI that you already pay for: Codex, Claude Code or Antigravity.
+It's powered by the CLI that you already pay for: Codex, Claude Code or Antigravity, e.g. `codex/gpt-5.6-terra/low`
+
+Or you can use the APIs directly. This incurs some API costs but often has lower latency.
 
 Under the hood, your `aicmd` request is dynamically injected into the following prompt, which is passed to the underlying LLM:
 
@@ -47,8 +49,16 @@ Request: <your request>
 
 ## Why aicmd
 
-- **Stay in the terminal.** Move faster. Use your mouse less.
-- **Use the AI access you already pay for.** No API keys needed.
+Stay in the terminal:
+
+- **Be faster.**
+- **Use your mouse less.**
+
+Smart AI options:
+
+- **AI that you already pay for.** CLI providers need no API key.
+- **Direct APIs.** Lower latency but higher cost per token.
+- **Local LLMs.** Completely free but slow and relatively dumb.
 
 
 ## Usage
@@ -88,6 +98,19 @@ aicmd config set model codex/gpt-5.6-terra/medium
 aicmd config set clipboard on
 ```
 
+API-backed providers use environment variables for credentials:
+
+```sh
+export OPENAI_API_KEY=...
+aicmd -m openai-api/gpt-5.6/low list large files
+
+export GEMINI_API_KEY=...
+aicmd -m gemini-api/gemini-3.7-flash/low list large files
+
+export ANTHROPIC_API_KEY=...
+aicmd -m claude-api/claude-sonnet-4-6/low list large files
+```
+
 ## Requirements
 
 - macOS or Linux (amd64/arm64). On modern Linux, automatic insertion into
@@ -95,14 +118,16 @@ aicmd config set clipboard on
   printing the command. See [docs/portability.md](docs/portability.md) for
   platform support notes
 
-- At least one supported provider CLI, installed and authenticated:
+- Either a supported provider CLI, installed and authenticated:
   [Codex CLI](https://github.com/openai/codex) (`codex login`), `agy`
   (Google Antigravity / Gemini), or `claude` (Claude Code,
-  `claude auth login`). `aicmd` uses the CLI's own authenticated session.
+  `claude auth login`); or an API key in `OPENAI_API_KEY`, `GEMINI_API_KEY`,
+  or `ANTHROPIC_API_KEY` for the corresponding API provider.
 
 ## Development
 
-Zero dependencies, Go 1.24 stdlib only.
+Go 1.24. API providers use the official OpenAI Go SDK, pinned to the final
+release compatible with Go 1.24.
 
 ```sh
 make build       # build ./aicmd

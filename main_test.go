@@ -1,13 +1,31 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestMain(m *testing.M) {
+	// Tests opt in with fake keys only after redirecting the provider to a
+	// loopback httptest server. Never let ambient credentials authorize a
+	// billable request if a test forgets that setup.
+	for _, key := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"} {
+		_ = os.Unsetenv(key)
+	}
+	os.Exit(m.Run())
+}
 
 func TestBuildPrompt(t *testing.T) {
 	t.Setenv("SHELL", "/bin/zsh")
@@ -179,6 +197,12 @@ func TestParseModelSpecPerProviderEffort(t *testing.T) {
 		"agy/gemini-3.7-flash/high",
 		"claude/haiku/low",
 		"claude/haiku/max",
+		"openai-api/gpt-5.6/none",
+		"openai-api/gpt-5.6/max",
+		"openai-api/gpt-5.6-terra/low",
+		"openai-api/gpt-5.6-luna/medium",
+		"gemini-api/gemini-3.7-flash/low",
+		"claude-api/claude-sonnet-4-6/xhigh",
 	}
 	for _, s := range good {
 		if _, err := parseModelSpec(s); err != nil {
@@ -186,17 +210,137 @@ func TestParseModelSpecPerProviderEffort(t *testing.T) {
 		}
 	}
 
-	// Effort levels are provider-specific: "none" is codex-only, agy tops
-	// out at "high".
+	// Effort levels are provider-specific: agy and Claude have no "none",
+	// and Gemini tops out at "high".
 	bad := []string{
 		"agy/gemini-3.7-flash/none",
 		"agy/gemini-3.7-flash/xhigh",
 		"claude/haiku/none",
+		"openai-api/gpt-5.6/minimal",
+		"gemini-api/gemini-3.7-flash/none",
+		"gemini-api/gemini-3.7-flash/minimal",
+		"gemini-api/gemini-3.7-flash/xhigh",
+		"claude-api/claude-sonnet-4-6/none",
 	}
 	for _, s := range bad {
 		if _, err := parseModelSpec(s); err == nil {
 			t.Errorf("parseModelSpec(%q) should fail", s)
 		}
+	}
+}
+
+func TestAPIProviders(t *testing.T) {
+	tests := []struct {
+		name       string
+		info       ProviderInfo
+		keyEnv     string
+		spec       ModelSpec
+		wantEffort string
+		wantClaude bool
+	}{
+		{"openai", openAIAPIInfo, "OPENAI_API_KEY", ModelSpec{"openai-api", "gpt-5.6", "low"}, "low", false},
+		{"gemini", geminiAPIInfo, "GEMINI_API_KEY", ModelSpec{"gemini-api", "gemini-3.7-flash", "medium"}, "medium", false},
+		{"claude", claudeAPIInfo, "ANTHROPIC_API_KEY", ModelSpec{"claude-api", "claude-sonnet-4-6", "high"}, "", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			const key = "test-secret-key"
+			t.Setenv(tc.keyEnv, key)
+			var body map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/chat/completions" {
+					t.Errorf("path = %q, want /chat/completions", r.URL.Path)
+				}
+				if got := r.Header.Get("Authorization"); got != "Bearer "+key {
+					t.Errorf("Authorization = %q", got)
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ls \"},\"finish_reason\":\"\"}]}\n\n")
+				io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"-la\"},\"finish_reason\":\"stop\"}]}\n\n")
+				io.WriteString(w, "data: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			p := tc.info.New().(*apiProvider)
+			p.baseURL = server.URL + "/"
+			var trace strings.Builder
+			got, err := p.Command(t.Context(), "make a listing", tc.spec, NewTrace(&trace))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != "ls -la" {
+				t.Errorf("command = %q", got)
+			}
+			if body["model"] != tc.spec.Model || body["max_completion_tokens"] != float64(apiMaxCompletionTokens) {
+				t.Errorf("request body = %#v", body)
+			}
+			messages, _ := body["messages"].([]any)
+			if len(messages) != 1 || messages[0].(map[string]any)["content"] != "make a listing" {
+				t.Errorf("messages = %#v", messages)
+			}
+			if tc.wantEffort != "" && body["reasoning_effort"] != tc.wantEffort {
+				t.Errorf("reasoning_effort = %#v, want %q", body["reasoning_effort"], tc.wantEffort)
+			}
+			if tc.wantEffort == "" {
+				if _, ok := body["reasoning_effort"]; ok {
+					t.Errorf("unexpected reasoning_effort in request: %#v", body)
+				}
+			}
+			if tc.wantClaude {
+				out, _ := body["output_config"].(map[string]any)
+				if out["effort"] != tc.spec.Effort {
+					t.Errorf("output_config = %#v", out)
+				}
+			}
+			for _, want := range []string{"make a listing", "assistant", "ls -la"} {
+				if !strings.Contains(trace.String(), want) {
+					t.Errorf("trace missing %q: %s", want, trace.String())
+				}
+			}
+		})
+	}
+}
+
+func TestAPIProviderErrors(t *testing.T) {
+	p := openAIAPIInfo.New().(*apiProvider)
+	t.Setenv("OPENAI_API_KEY", "")
+	if _, err := p.Command(t.Context(), "p", ModelSpec{}, nil); err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY") {
+		t.Fatalf("missing key error = %v", err)
+	}
+
+	const key = "must-not-leak"
+	t.Setenv("OPENAI_API_KEY", key)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprintf(w, `{"error":{"message":"bad key %s","type":"authentication_error"}}`, key)
+	}))
+	defer server.Close()
+	p.baseURL = server.URL + "/"
+	_, err := p.Command(t.Context(), "p", ModelSpec{Model: "m", Effort: "low"}, nil)
+	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), openAIAPIInfo.AuthHint) {
+		t.Fatalf("auth error = %v", err)
+	}
+}
+
+func TestAPIProviderCancellation(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "key")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}))
+	defer server.Close()
+	p := openAIAPIInfo.New().(*apiProvider)
+	p.baseURL = server.URL + "/"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := p.Command(ctx, "p", ModelSpec{Model: "m", Effort: "low"}, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want deadline exceeded", err)
 	}
 }
 

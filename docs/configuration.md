@@ -73,9 +73,15 @@ provider/model/effort
 Examples:
 
 ```text
+# cli
 codex/gpt-5.6-terra/medium
 agy/gemini-3.7-flash/high
 claude/haiku/low
+
+# api
+openai-api/gpt-5.6/low
+gemini-api/gemini-3.7-flash/low
+claude-api/claude-sonnet-4-6/low
 ```
 
 The provider and effort are validated locally. The provider CLI or its service
@@ -87,6 +93,9 @@ validates the model name, since model catalogs change independently of
 | `codex` | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `agy` | `gemini-3.7-flash` | `low`, `medium`, `high` |
 | `claude` | `haiku`, `sonnet`, `opus` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `openai-api` | `gpt-5.6-sol` (`gpt-5.6` alias), `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `gemini-api` | `gemini-3.7-flash` | `low`, `medium`, `high` |
+| `claude-api` | `claude-sonnet-4-6` | `low`, `medium`, `high`, `xhigh`, `max` |
 
 These model names are examples, not a fixed catalog. Codex passes model names
 through for server-side validation. Claude's tier aliases track the release
@@ -97,6 +106,44 @@ Keep the model unsuffixed in an `aicmd` spec. For example, write
 `agy/gemini-3.7-flash/high`, not
 `agy/gemini-3.7-flash-high/high`; `aicmd` constructs the suffixed model ID for
 agy. If a suffix is supplied anyway, it is normalized to the selected effort.
+
+## API providers
+
+The API providers use the official OpenAI Go SDK and its OpenAI-compatible
+Chat Completions transport. They can be faster than the CLI providers because
+they avoid launching and initializing a full agent for each request. This is
+not a latency guarantee: model choice, effort, network conditions, and service
+load still matter.
+
+Credentials come only from environment variables:
+
+| Provider | Environment variable |
+| --- | --- |
+| `openai-api` | `OPENAI_API_KEY` |
+| `gemini-api` | `GEMINI_API_KEY` |
+| `claude-api` | `ANTHROPIC_API_KEY` |
+
+API keys cannot be stored in `aicmd.toml` or passed through an `aicmd` flag.
+Export the appropriate variable before invoking the provider:
+
+```sh
+export OPENAI_API_KEY=...
+aicmd config set model openai-api/gpt-5.6/low
+```
+
+OpenAI and Gemini receive the model spec's effort as `reasoning_effort`.
+Gemini's OpenAI-compatible API maps that field to its native thinking level;
+`gemini-3.7-flash` supports `low`, `medium`, and `high`. Anthropic's OpenAI
+compatibility layer ignores `reasoning_effort`, so `aicmd` sends the selected
+level through Anthropic's `output_config.effort` extension instead. Model
+catalogs and exact effort support change independently of `aicmd`; the service
+returns an error when a particular model does not support a locally valid
+level.
+
+With `--verbose`, API providers show the prompt and streamed answer. They may
+not show model thinking: OpenAI-compatible endpoints do not consistently
+expose it, and Anthropic's compatibility layer specifically omits detailed
+thinking.
 
 ## Clipboard support
 

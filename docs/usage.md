@@ -83,17 +83,21 @@ shell prompt, and rejects:
 Accepted output still requires your judgment. `aicmd` deliberately has no path
 that executes it automatically.
 
-The full request is sent to each provider through stdin rather than as a
-command-line argument, keeping it out of ordinary process listings. Providers
-run in non-interactive or print mode. Codex is also run read-only and without
-repository requirements or persistent session state.
+CLI providers receive the full request through stdin rather than as a
+command-line argument, keeping it out of ordinary process listings. API
+providers send it in the encrypted HTTPS request body; it never appears in
+`aicmd`'s argv. CLI providers run in non-interactive or print mode. Codex is
+also run read-only and without repository requirements or persistent session
+state.
 
 ## Providers and errors
 
-`aicmd` uses the selected provider CLI's existing authenticated session. It
-does not accept or manage API keys. In particular, the Claude child process
-does not inherit `ANTHROPIC_API_KEY`, so it uses Claude Code's own login rather
-than silently switching billing identities.
+CLI providers use their existing authenticated sessions. In particular, the
+Claude child process does not inherit `ANTHROPIC_API_KEY`, so it uses Claude
+Code's own login rather than silently switching billing identities. API
+providers instead read the environment variables documented in the
+[configuration guide](configuration.md); keys are never CLI arguments or
+config values.
 
 Provider authentication, quota, model, and process errors are returned to
 stderr. Authentication-looking failures include a provider-specific login
