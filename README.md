@@ -56,9 +56,9 @@ Stay in the terminal:
 
 Smart AI options:
 
-- **AI that you already pay for.** CLI providers need no API key.
-- **Direct APIs.** Lower latency but higher cost per token.
-- **Local LLMs.** Completely free but less accurate.
+- **CLIs** -- AI that you already pay for.
+- **Direct APIs** -- Lower latency but higher cost per token.
+- **Local LLMs** -- Completely free but less accurate.
 
 
 ## Usage
