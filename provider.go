@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -26,7 +27,8 @@ type Provider interface {
 // so output stays uniform across integrations. A nil *Trace means quiet;
 // all methods are no-ops on it.
 type Trace struct {
-	w io.Writer
+	w  io.Writer
+	mu sync.Mutex
 }
 
 // NewTrace returns a Trace writing to w, or nil when w is nil (quiet).
@@ -45,7 +47,22 @@ func (t *Trace) Log(line string) {
 	if t == nil {
 		return
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	fmt.Fprintln(t.w, line)
+}
+
+// tracePrompt makes stdin-only prompts visible before a provider's event
+// stream. Codex echoes its own prompt, while agy and claude do not.
+func tracePrompt(t *Trace, prompt string) {
+	if !t.Enabled() {
+		return
+	}
+	t.Log("user")
+	for _, line := range strings.Split(strings.TrimRight(prompt, "\n"), "\n") {
+		t.Log(line)
+	}
+	t.Log("")
 }
 
 // ProviderInfo carries the per-provider facts shared code needs; everything

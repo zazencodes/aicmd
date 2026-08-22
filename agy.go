@@ -86,29 +86,26 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	var stderrTrace *lineWriter
+	if trace.Enabled() {
+		tracePrompt(trace, prompt)
+		stderrTrace = &lineWriter{fn: trace.Log}
+		cmd.Stderr = io.MultiWriter(&stderr, stderrTrace)
+	}
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("agy failed: %w", err)
 	}
 
 	var result *agyEvent
 	lw := &lineWriter{fn: func(line string) {
+		// Preserve the complete provider stream in verbose mode. Parsing below
+		// extracts the command, but must not decide which diagnostics users see.
+		trace.Log(line)
 		var ev agyEvent
 		if json.Unmarshal([]byte(line), &ev) != nil {
 			return
 		}
-		switch {
-		case ev.StepUpdate != nil:
-			if trace.Enabled() {
-				su := ev.StepUpdate
-				if su.TextDelta != "" {
-					for _, l := range strings.Split(strings.TrimRight(su.TextDelta, "\n"), "\n") {
-						trace.Log(l)
-					}
-				} else {
-					trace.Log(fmt.Sprintf("[%s %s]", su.StepType, su.State))
-				}
-			}
-		case ev.Result != nil:
+		if ev.Result != nil {
 			result = &ev
 		}
 	}}
@@ -116,14 +113,14 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 	_, copyErr := io.Copy(io.MultiWriter(&out, lw), stdout)
 	lw.flush()
 	waitErr := cmd.Wait()
+	if stderrTrace != nil {
+		stderrTrace.flush()
+	}
 
 	// agy exits 0 even on real errors (invalid model/effort print "Error: ..."
 	// and exit 0), so detection is output-driven, not exit-code-driven.
 	switch {
 	case result != nil && result.Result != nil && result.Result.Status == "SUCCESS":
-		if trace.Enabled() {
-			trace.Log(fmt.Sprintf("[done: %d tokens]", result.Result.Usage.TotalTokens))
-		}
 		command, err := cleanCommand(result.Result.Response)
 		if err != nil {
 			return "", fmt.Errorf("invalid agy output: %w", err)

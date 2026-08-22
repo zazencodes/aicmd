@@ -566,6 +566,7 @@ rawerror)
   echo 'Error: invalid model selection (--model "nope")'
   ;;
 *)
+	printf '%s\n' '{"event":"init","init":{"model":"fake-agy"}}'
   printf '%s\n' '{"event":"step_update","step_update":{"step_type":"agent_response","state":"DONE","text_delta":"fake agy thinking\n"}}'
   printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","response":"ls -la\n","usage":{"total_tokens":42}}}'
   ;;
@@ -619,8 +620,10 @@ func TestAgyCommand(t *testing.T) {
 	}
 
 	trace := traceBuf.String()
-	if !strings.Contains(trace, "fake agy thinking") || !strings.Contains(trace, "42 tokens") {
-		t.Errorf("trace missing step/result lines:\n%s", trace)
+	for _, want := range []string{prompt, `"event":"init"`, "fake agy thinking", `"total_tokens":42`} {
+		if !strings.Contains(trace, want) {
+			t.Errorf("trace missing %q:\n%s", want, trace)
+		}
 	}
 }
 
@@ -667,6 +670,7 @@ crash)
   exit 1
   ;;
 *)
+	printf '%s\n' '{"type":"system","subtype":"init","model":"fake-claude"}'
   printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"fake claude thinking"},{"type":"text","text":"ls -la"}]}}'
   printf '%s\n' '{"type":"result","result":"ls -la","is_error":false}'
   ;;
@@ -711,8 +715,11 @@ func TestClaudeCommand(t *testing.T) {
 		t.Errorf("stdin = %q, want verbatim prompt %q", stdin, prompt)
 	}
 
-	if trace := traceBuf.String(); !strings.Contains(trace, "fake claude thinking") {
-		t.Errorf("trace missing assistant blocks:\n%s", trace)
+	trace := traceBuf.String()
+	for _, want := range []string{prompt, `"type":"system"`, "fake claude thinking", `"type":"result"`} {
+		if !strings.Contains(trace, want) {
+			t.Errorf("trace missing %q:\n%s", want, trace)
+		}
 	}
 }
 

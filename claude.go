@@ -68,33 +68,26 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	var stderrTrace *lineWriter
+	if trace.Enabled() {
+		tracePrompt(trace, prompt)
+		stderrTrace = &lineWriter{fn: trace.Log}
+		cmd.Stderr = io.MultiWriter(&stderr, stderrTrace)
+	}
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("claude failed: %w", err)
 	}
 
 	var result *claudeEvent
 	lw := &lineWriter{fn: func(line string) {
+		// Forward every event verbatim so new progress or reasoning event types
+		// remain visible even when command extraction does not need them.
+		trace.Log(line)
 		var ev claudeEvent
 		if json.Unmarshal([]byte(line), &ev) != nil {
 			return
 		}
-		switch ev.Type {
-		case "assistant":
-			if ev.Message == nil || !trace.Enabled() {
-				return
-			}
-			for _, b := range ev.Message.Content {
-				text := b.Thinking
-				if b.Type == "text" {
-					text = b.Text
-				}
-				for _, l := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
-					if l != "" {
-						trace.Log(l)
-					}
-				}
-			}
-		case "result":
+		if ev.Type == "result" {
 			result = &ev
 		}
 	}}
@@ -102,6 +95,9 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 	_, copyErr := io.Copy(io.MultiWriter(&out, lw), stdout)
 	lw.flush()
 	waitErr := cmd.Wait()
+	if stderrTrace != nil {
+		stderrTrace.flush()
+	}
 
 	// claude's exit codes are honest; prefer the structured result when one
 	// arrived, then stderr.
