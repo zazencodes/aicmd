@@ -2,6 +2,21 @@
 
 Turn plain English into a shell command without leaving your terminal.
 
+<p>
+  <a href="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/zazencodes/aicmd/actions/workflows/ci.yml/badge.svg">
+  </a>
+  <a href="https://github.com/zazencodes/aicmd/releases/latest">
+    <img alt="Latest release" src="https://img.shields.io/github/v/release/zazencodes/aicmd?display_name=tag&sort=semver">
+  </a>
+  <a href="https://github.com/zazencodes/aicmd/releases">
+    <img alt="Downloads" src="https://img.shields.io/github/downloads/zazencodes/aicmd/total">
+  </a>
+  <a href="docs/requirements.md">
+    <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
+  </a>
+</p>
+
 ```console
 >>> aicmd <description of command...>
 <ai-generated command>    <-- inserted into terminal, ready to execute
@@ -20,6 +35,31 @@ curl -fsSL https://raw.githubusercontent.com/zazencodes/aicmd/main/install.sh | 
 ```
 
 MacOS and Linux are supported.
+
+## Why aicmd
+
+Stay in the terminal:
+
+- **Be faster.**
+- **Use your mouse less.**
+
+Smart AI options:
+
+- **CLI Agents** -- AI that you already pay for.
+- **Direct API** -- Lower latency but higher cost per token.
+- **Local LLM** -- Completely free but less capable.
+
+<p align="center">
+  <a href="https://zazencodes.com/?utm_source=github&utm_medium=referral&utm_campaign=aicmd">
+    <img
+      src="docs/assets/zazencodes-banner.png"
+      alt="ZazenCodes — Engineering for the Agentic Era"
+      width="100%"
+    >
+  </a>
+  <br>
+  Created by <a href="https://zazencodes.com/">ZazenCodes</a>
+</p>
 
 ## How it works
 
@@ -49,19 +89,6 @@ Rules:
 
 Request: <your request>
 ```
-
-## Why aicmd
-
-Stay in the terminal:
-
-- **Be faster.**
-- **Use your mouse less.**
-
-Smart AI options:
-
-- **CLIs** -- AI that you already pay for.
-- **Direct APIs** -- Lower latency but higher cost per token.
-- **Local LLMs** -- Completely free but less accurate.
 
 
 ## Usage
