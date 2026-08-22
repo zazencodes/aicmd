@@ -19,6 +19,10 @@ pids=$(lsof -ti tcp:8080); [ -z "$pids" ] || kill $pids
 find . -type f -name '*.js' -print0 | xargs -0 stat -f '%m %N' | sort -n
 ```
 
+<p align="center">
+  <img src="https://storage.googleapis.com/zazencodes-prod-public-assets/img/aicmd/aicmd-demo.gif" alt="aicmd demo" width="100%">
+</p>
+
 ## Install
 
 ```sh
