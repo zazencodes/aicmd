@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -7,13 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/zazencodes/aicmd/internal/provider"
 )
 
-// defaultModelSpec is used when neither the config file nor -m says otherwise.
-const defaultModelSpec = "openai-api/gpt-5.6-luna/none"
-
-// configKeys lists every valid config key, in display order.
-var configKeys = []string{"model", "clipboard", "ollama.local_url", "llama.local_url"}
+// Keys lists every valid config key, in display order.
+var Keys = []string{"model", "clipboard", "ollama.local_url", "llama.local_url"}
 
 // Config holds aicmd's settings, stored in $XDG_CONFIG_HOME/aicmd.toml
 // (or ~/.config/aicmd.toml when XDG_CONFIG_HOME is unset).
@@ -40,8 +39,8 @@ func configPath() (string, error) {
 
 // loadConfig reads the config file, applying defaults for unset keys.
 // A missing file is not an error.
-func loadConfig() (Config, error) {
-	cfg := Config{Model: defaultModelSpec, set: map[string]bool{}}
+func Load() (Config, error) {
+	cfg := Config{Model: provider.DefaultModelSpec, set: map[string]bool{}}
 	path, err := configPath()
 	if err != nil {
 		return cfg, err
@@ -119,7 +118,7 @@ func (c *Config) parseValue(key, value string) error {
 		}
 		c.LlamaLocalURL = s
 	default:
-		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(Keys, ", "))
 	}
 	return nil
 }
@@ -128,7 +127,7 @@ func (c *Config) parseValue(key, value string) error {
 func (c *Config) setValue(key, value string) error {
 	switch key {
 	case "model":
-		if _, err := parseModelSpec(value); err != nil {
+		if _, err := provider.ParseModelSpec(value); err != nil {
 			return err
 		}
 		c.Model = value
@@ -149,7 +148,7 @@ func (c *Config) setValue(key, value string) error {
 		}
 		c.LlamaLocalURL = value
 	default:
-		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+		return fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(Keys, ", "))
 	}
 	c.set[key] = true
 	return nil
@@ -167,20 +166,20 @@ func (c Config) value(key string) (string, error) {
 		return "off", nil
 	case "ollama.local_url":
 		if c.OllamaLocalURL == "" {
-			return ollamaDefaultBaseURL, nil
+			return provider.OllamaDefaultBaseURL, nil
 		}
 		return c.OllamaLocalURL, nil
 	case "llama.local_url":
 		if c.LlamaLocalURL == "" {
-			return llamaDefaultBaseURL, nil
+			return provider.LlamaDefaultBaseURL, nil
 		}
 		return c.LlamaLocalURL, nil
 	}
-	return "", fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(configKeys, ", "))
+	return "", fmt.Errorf("unknown config key %q (valid: %s)", key, strings.Join(Keys, ", "))
 }
 
 // save writes the config file, preserving only explicitly-set keys.
-func (c Config) save() error {
+func (c Config) Save() error {
 	path, err := configPath()
 	if err != nil {
 		return err
@@ -190,7 +189,7 @@ func (c Config) save() error {
 	}
 	var b strings.Builder
 	b.WriteString("# aicmd configuration\n")
-	for _, k := range configKeys[:2] {
+	for _, k := range Keys[:2] {
 		if !c.set[k] {
 			continue
 		}
@@ -275,78 +274,4 @@ func parseBool(v string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("want true/false (or on/off), got %q", v)
-}
-
-const configUsage = `usage:
-  aicmd config list              show all settings
-  aicmd config get <key>         print one setting
-  aicmd config set <key> <value> update the config file
-
-keys:
-  model       provider/model/effort, e.g. codex/gpt-5.6-terra/low
-  clipboard   on | off
-  ollama.local_url    Ollama OpenAI-compatible endpoint
-  llama.local_url   llama.cpp OpenAI-compatible endpoint
-`
-
-func runConfig(args []string, stdout, stderr io.Writer) error {
-	fail := func(err error) error {
-		fmt.Fprint(stderr, configUsage)
-		return err
-	}
-	if len(args) == 0 {
-		return fail(errors.New("config: missing subcommand (list, get, set)"))
-	}
-	switch args[0] {
-	case "list":
-		if len(args) != 1 {
-			return fail(errors.New("config list takes no arguments"))
-		}
-		cfg, err := loadConfig()
-		if err != nil {
-			return err
-		}
-		for _, k := range configKeys {
-			v, _ := cfg.value(k)
-			src := ""
-			if !cfg.set[k] {
-				src = " (default)"
-			}
-			fmt.Fprintf(stdout, "%s = %s%s\n", k, v, src)
-		}
-		return nil
-	case "get":
-		if len(args) != 2 {
-			return fail(errors.New("config get: want exactly one key"))
-		}
-		cfg, err := loadConfig()
-		if err != nil {
-			return err
-		}
-		v, err := cfg.value(args[1])
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, v)
-		return nil
-	case "set":
-		if len(args) != 3 {
-			return fail(errors.New("config set: want a key and a value"))
-		}
-		cfg, err := loadConfig()
-		if err != nil {
-			return err
-		}
-		if err := cfg.setValue(args[1], args[2]); err != nil {
-			return err
-		}
-		if err := cfg.save(); err != nil {
-			return fmt.Errorf("writing config: %w", err)
-		}
-		v, _ := cfg.value(args[1])
-		fmt.Fprintf(stdout, "%s = %s\n", args[1], v)
-		return nil
-	default:
-		return fail(fmt.Errorf("config: unknown subcommand %q", args[0]))
-	}
 }

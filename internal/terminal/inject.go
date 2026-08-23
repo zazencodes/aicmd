@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package main
+package terminal
 
 import (
 	"errors"
@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/zazencodes/aicmd/internal/debug"
 )
 
 // TIOCSTI pushes one byte into the terminal's input queue, as if typed.
@@ -53,14 +55,14 @@ func tcgetpgrp(fd uintptr) (int, error) {
 
 // isTerminal reports whether fd is a real terminal. A plain fstat is not
 // enough: character devices like /dev/null would pass that check.
-func isTerminal(fd uintptr) bool {
+func IsTerminal(fd uintptr) bool {
 	var t syscall.Termios
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcgetattrRequest(), uintptr(unsafe.Pointer(&t)))
 	return errno == 0
 }
 
 // bgInjectArg re-execs the binary as the detached injector child.
-const bgInjectArg = "__bg_inject"
+const BGInjectArg = "__bg_inject"
 
 // procLegacyTIOCSTI is the Linux sysctl that gates TIOCSTI. Since kernel
 // 6.2 most distros ship it as 0, making the ioctl fail with EIO.
@@ -70,7 +72,7 @@ const procLegacyTIOCSTI = "/proc/sys/dev/tty/legacy_tiocsti"
 // impossible on this machine, so the parent can fall back to printing
 // cleanly instead of spawning an injector doomed to fail. macOS has no
 // TIOCSTI kill-switch, so only Linux can block.
-func injectionBlocker() string {
+func InjectionBlocker() string {
 	if runtime.GOOS == "linux" && legacyTIOCSTIDisabled(procLegacyTIOCSTI) {
 		return "kernel has TIOCSTI disabled (dev.tty.legacy_tiocsti=0); enable with `sudo sysctl dev.tty.legacy_tiocsti=1`"
 	}
@@ -96,7 +98,7 @@ func legacyTIOCSTIDisabled(path string) bool {
 // once we exit, so the actual injection has to happen after that — hence a
 // detached child that outlives us (see runBGInject for how it regains
 // TIOCSTI rights).
-func scheduleInjection(command string) error {
+func ScheduleInjection(command string) error {
 	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return err
@@ -107,7 +109,7 @@ func scheduleInjection(command string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, bgInjectArg)
+	cmd := exec.Command(exe, BGInjectArg)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -118,7 +120,7 @@ func scheduleInjection(command string) error {
 	// The command travels via stdin, not argv, so it isn't exposed in ps.
 	io.WriteString(stdin, command)
 	stdin.Close()
-	debugf("bg injector spawned pid=%d", cmd.Process.Pid)
+	debug.Logf("bg injector spawned pid=%d", cmd.Process.Pid)
 	return cmd.Process.Release()
 }
 
@@ -126,17 +128,17 @@ func scheduleInjection(command string) error {
 // The editor (ZLE, readline) puts the terminal in raw mode — ICANON off —
 // which is both the signal that it is ready and the guarantee that the
 // kernel won't echo the injected bytes (the editor displays them itself).
-func runBGInject() error {
+func RunBGInject() error {
 	b, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return err
 	}
 	command := string(b)
-	debugf("bg child: read %d bytes from stdin", len(command))
+	debug.Logf("bg child: read %d bytes from stdin", len(command))
 
 	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		debugf("bg child: open /dev/tty: %v", err)
+		debug.Logf("bg child: open /dev/tty: %v", err)
 		return err
 	}
 	defer f.Close()
@@ -149,11 +151,11 @@ func runBGInject() error {
 		var t syscall.Termios
 		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcgetattrRequest(), uintptr(unsafe.Pointer(&t)))
 		if errno == 0 && t.Lflag&syscall.ICANON == 0 {
-			debugf("bg child: line editor active after %d polls (lflag=%#x)", polls, t.Lflag)
+			debug.Logf("bg child: line editor active after %d polls (lflag=%#x)", polls, t.Lflag)
 			break
 		}
 		if time.Now().After(deadline) {
-			debugf("bg child: timeout after %d polls (errno=%v)", polls, errno)
+			debug.Logf("bg child: timeout after %d polls (errno=%v)", polls, errno)
 			// No line editor showed up — print the command so it isn't lost.
 			io.WriteString(f, command+"\n")
 			return errors.New("timed out waiting for the line editor; printed instead")
@@ -167,17 +169,17 @@ func runBGInject() error {
 	// Same-session setpgid is legal and invisible to the shell's job table.
 	if pg, err := tcgetpgrp(fd); err == nil {
 		if err := syscall.Setpgid(0, pg); err != nil {
-			debugf("bg child: setpgid to foreground pgrp %d: %v", pg, err)
+			debug.Logf("bg child: setpgid to foreground pgrp %d: %v", pg, err)
 		}
 	} else {
-		debugf("bg child: tcgetpgrp: %v", err)
+		debug.Logf("bg child: tcgetpgrp: %v", err)
 	}
 
 	for i := 0; i < len(command); i++ {
 		c := command[i]
 		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tiocstiRequest(), uintptr(unsafe.Pointer(&c)))
 		if errno != 0 {
-			debugf("bg child: TIOCSTI byte %d: %v", i, errno)
+			debug.Logf("bg child: TIOCSTI byte %d: %v", i, errno)
 			// A failed byte can leave a command prefix in the editor. Ask the
 			// editor to clear its buffer; if TIOCSTI itself is unavailable, print
 			// a conspicuous warning so the fragment cannot be mistaken for the
@@ -188,31 +190,6 @@ func runBGInject() error {
 			return errno
 		}
 	}
-	debugf("bg child: injected %d bytes", len(command))
+	debug.Logf("bg child: injected %d bytes", len(command))
 	return nil
-}
-
-// copyToClipboard copies s using the first available clipboard tool.
-func copyToClipboard(s string) error {
-	tools := []struct {
-		bin  string
-		args []string
-	}{
-		{"pbcopy", nil},  // macOS
-		{"wl-copy", nil}, // Wayland
-		{"xclip", []string{"-selection", "clipboard"}}, // X11
-		{"xsel", []string{"--clipboard", "--input"}},   // X11
-	}
-	for _, t := range tools {
-		path, err := exec.LookPath(t.bin)
-		if err != nil {
-			continue
-		}
-		cmd := exec.Command(path, t.args...)
-		cmd.Stdin = strings.NewReader(s)
-		if err := cmd.Run(); err == nil {
-			return nil
-		}
-	}
-	return errors.New("no clipboard tool found (tried pbcopy, wl-copy, xclip, xsel)")
 }

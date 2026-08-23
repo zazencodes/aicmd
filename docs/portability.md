@@ -53,7 +53,7 @@ Before calling Linux supported:
 
 ## Windows — unsupported by design (for now)
 
-`inject.go` is gated behind `//go:build darwin || linux` and nothing
+`internal/terminal/inject.go` is gated behind `//go:build darwin || linux` and nothing
 provides the injection functions on Windows, so the package doesn't compile
 for `GOOS=windows`. There is no `TIOCSTI` on Windows; the equivalent is
 `WriteConsoleInput` (or `SendInput`), a different API with its own rules —
