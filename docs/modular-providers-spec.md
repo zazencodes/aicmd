@@ -24,7 +24,7 @@ shared code beyond the registry itself.
 
 ### 3.1 Registry
 
-`provider.go` gains a registry of provider descriptors, replacing the bare
+`internal/provider/provider.go` gains a registry of provider descriptors, replacing the bare
 `map[string]func() Provider`:
 
 ```go
@@ -95,7 +95,7 @@ don't duplicate them:
 
 ### 3.5 File layout
 
-- `provider.go` — interface, Trace, registry, `getProvider`, `ModelSpec`,
+- `internal/provider/` — interface, Trace, registry, `Get`, `ModelSpec`,
   `parseModelSpec` (validation delegated to registry).
 - `codex.go` — codex provider + its `ProviderInfo` (thinking levels
   none|low|medium|high|xhigh|max, hint `codex login`).
@@ -223,7 +223,7 @@ claude always uses its OAuth login (see
 
 ## 6. Testing
 
-All in `main_test.go`, table-driven, using temporary directories of fake
+Beside each package as `internal/*/[name]_test.go`, table-driven, using temporary directories of fake
 provider scripts prepended to `PATH`.
 
 Registry/validation:
