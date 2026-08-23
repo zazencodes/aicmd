@@ -1,4 +1,4 @@
-package main
+package provider
 
 import (
 	"bytes"
@@ -18,7 +18,7 @@ var claudeInfo = ProviderInfo{
 	// claude --effort per `claude --help` (2.1.238); no "none".
 	EffortLevels: []string{"low", "medium", "high", "xhigh", "max"},
 	AuthHint:     "run `claude auth login` to re-authenticate",
-	New:          func() Provider { return &Claude{} },
+	New:          func(Options) Provider { return &Claude{} },
 }
 
 // Claude implements Provider by shelling out to the claude CLI (Claude
@@ -103,7 +103,7 @@ func (c *Claude) Command(ctx context.Context, prompt string, spec ModelSpec, tra
 	// arrived, then stderr.
 	switch {
 	case result != nil && !result.IsError:
-		command, err := cleanCommand(result.Result)
+		command, err := CleanCommand(result.Result)
 		if err != nil {
 			return "", fmt.Errorf("invalid claude output: %w", err)
 		}

@@ -1,4 +1,4 @@
-package main
+package provider
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ var agyInfo = ProviderInfo{
 	// "none" — minimal reasoning is "low".
 	EffortLevels: []string{"low", "medium", "high"},
 	AuthHint:     "start `agy` interactively to re-authenticate",
-	New:          func() Provider { return &Agy{} },
+	New:          func(Options) Provider { return &Agy{} },
 }
 
 // Agy implements Provider by shelling out to the agy CLI (Google
@@ -121,7 +121,7 @@ func (a *Agy) Command(ctx context.Context, prompt string, spec ModelSpec, trace 
 	// and exit 0), so detection is output-driven, not exit-code-driven.
 	switch {
 	case result != nil && result.Result != nil && result.Result.Status == "SUCCESS":
-		command, err := cleanCommand(result.Result.Response)
+		command, err := CleanCommand(result.Result.Response)
 		if err != nil {
 			return "", fmt.Errorf("invalid agy output: %w", err)
 		}

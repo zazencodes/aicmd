@@ -1,4 +1,4 @@
-package main
+package provider
 
 import (
 	"bytes"
@@ -19,7 +19,7 @@ var codexInfo = ProviderInfo{
 	// through; the API enforces per-model support.
 	EffortLevels: []string{"none", "low", "medium", "high", "xhigh", "max"},
 	AuthHint:     "run `codex login` to re-authenticate",
-	New:          func() Provider { return &Codex{} },
+	New:          func(Options) Provider { return &Codex{} },
 }
 
 // Codex implements Provider by shelling out to the codex CLI,
@@ -87,7 +87,7 @@ func (c *Codex) Command(ctx context.Context, prompt string, spec ModelSpec, trac
 	if err != nil {
 		return "", fmt.Errorf("reading codex output: %w", err)
 	}
-	command, err := cleanCommand(string(out))
+	command, err := CleanCommand(string(out))
 	if err != nil {
 		return "", fmt.Errorf("invalid codex output: %w", err)
 	}
