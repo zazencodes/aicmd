@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"strings"
+
+	"github.com/zazencodes/aicmd/internal/provider"
 )
 
 const usage = `aicmd — natural language → shell command
@@ -14,7 +16,7 @@ Usage:
   aicmd config list         show current configuration
   aicmd config get <key>    print one setting (model, clipboard)
   aicmd config set <key> <value>
-                            e.g. aicmd config set model codex/gpt-5.6-terra/medium
+                            e.g. aicmd config set model ` + provider.DefaultModelSpec + `
                                  aicmd config set clipboard on
 
 The generated command is never executed by aicmd itself — it appears at

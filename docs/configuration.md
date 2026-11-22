@@ -6,7 +6,7 @@ is absent, `aicmd` uses its built-in defaults.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `model` | `openai-api/gpt-5.6-luna/none` | Provider, model, and reasoning effort |
+| `model` | `openai-api/gpt-6-luna/none` | Provider, model, and reasoning effort |
 | `clipboard` | `false` | Also copy every generated command to the clipboard |
 | `ollama.local_url` | `http://127.0.0.1:11434/v1/` | Ollama's OpenAI-compatible endpoint |
 | `llama.local_url` | `http://127.0.0.1:8080/v1/` | llama.cpp's OpenAI-compatible endpoint |
@@ -19,7 +19,7 @@ The `config` subcommand is the safest way to inspect and update settings:
 aicmd config list
 aicmd config get model
 aicmd config get clipboard
-aicmd config set model codex/gpt-5.6-terra/medium
+aicmd config set model openai-api/gpt-6-luna/none
 aicmd config set clipboard on
 aicmd config set ollama.local_url http://server.example:11434/v1/
 ```
@@ -54,7 +54,7 @@ defaults. If that path already exists, the installer leaves it untouched.
 A complete file looks like this:
 
 ```toml
-model = "openai-api/gpt-5.6-luna/none"
+model = "openai-api/gpt-6-luna/none"
 clipboard = false
 
 [ollama]
@@ -84,42 +84,44 @@ Examples:
 
 ```text
 # cli
-codex/gpt-5.6-terra/medium
-agy/gemini-3.7-flash/high
+codex/gpt-6.2-sol/low
+agy/gemini-3.8-flash/low
 claude/haiku/low
 
-# api
-openai-api/gpt-5.6/low
-gemini-api/gemini-3.7-flash/low
-claude-api/claude-sonnet-4-6/low
-ollama/qwen3-coder:30b/low
-llama/gemma-3-4b-it/none
+# hosted API
+openai-api/gpt-6-luna/none
+gemini-api/gemini-4-hydrogen/low
+claude-api/claude-sonnet-5-5/low
+
+# local
+ollama/gemma4:e2b/none
+llama/gemma-4-e2b-it/none
 ```
 
 The provider and effort are validated locally. The provider CLI or its service
 validates the model name, since model catalogs change independently of
 `aicmd`.
 
-| Provider | Model examples | Valid effort values |
+| Provider | Model examples | Effort values accepted by `aicmd` |
 | --- | --- | --- |
-| `codex` | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `agy` | `gemini-3.7-flash` | `low`, `medium`, `high` |
+| `codex` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `agy` | `gemini-3.8-flash` | `low`, `medium`, `high` |
 | `claude` | `haiku`, `sonnet`, `opus` | `low`, `medium`, `high`, `xhigh`, `max` |
-| `openai-api` | `gpt-5.6-sol` (`gpt-5.6` alias), `gpt-5.6-terra`, `gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `gemini-api` | `gemini-3.7-flash` | `low`, `medium`, `high` |
-| `claude-api` | `claude-sonnet-4-6` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `openai-api` | `gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.2-astra` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `gemini-api` | `gemini-4-hydrogen` | `low`, `medium`, `high` |
+| `claude-api` | `claude-sonnet-5-5` | `low`, `medium`, `high`, `xhigh`, `max` |
 | `ollama` | any installed Ollama model | `none`, `low`, `medium`, `high` |
-| `llama` | e.g. a `gemma-3-4b-it` llama.cpp alias | `none` |
+| `llama` | a llama.cpp alias such as `gemma-4-e2b-it` | `none` |
 
-These model names are examples, not a fixed catalog. Codex passes model names
-through for server-side validation. Claude's tier aliases track the release
+Model availability and effort support depend on the provider and model.
+For example, the OpenAI API accepts `none` for GPT-6 Luna, and GPT-6.2 Sol
+and Astra require `low` or higher. Claude's tier aliases track the release
 assigned by Claude Code. Use `agy models` to inspect agy's current catalog.
 
-agy exposes Gemini effort twice: as a model-name suffix and as `--effort`.
-Keep the model unsuffixed in an `aicmd` spec. For example, write
-`agy/gemini-3.7-flash/high`, not
-`agy/gemini-3.7-flash-high/high`; `aicmd` constructs the suffixed model ID for
-agy. If a suffix is supplied anyway, it is normalized to the selected effort.
+Use an unsuffixed model ID in an `aicmd` spec such as
+`agy/gemini-3.8-flash/low`. `aicmd` passes `gemini-3.8-flash-low` and
+`--effort low` to agy. If you supply a model suffix, `aicmd` normalizes it to
+the effort in the third field.
 
 ## API providers
 
@@ -139,21 +141,19 @@ Credentials come only from environment variables:
 | `claude-api` | `ANTHROPIC_API_KEY` |
 
 API keys cannot be stored in `aicmd.toml` or passed through an `aicmd` flag.
-Export the appropriate variable before invoking the provider:
+For the recommended setup, export your OpenAI API key and select GPT-6 Luna
+with reasoning effort set to `none`.
 
 ```sh
-export OPENAI_API_KEY=...
-aicmd config set model openai-api/gpt-5.6/low
+export OPENAI_API_KEY='your-openai-api-key'
+aicmd config set model openai-api/gpt-6-luna/none
 ```
 
-OpenAI and Gemini receive the model spec's effort as `reasoning_effort`.
-Gemini's OpenAI-compatible API maps that field to its native thinking level;
-`gemini-3.7-flash` supports `low`, `medium`, and `high`. Anthropic's OpenAI
-compatibility layer ignores `reasoning_effort`, so `aicmd` sends the selected
-level through Anthropic's `output_config.effort` extension instead. Model
-catalogs and exact effort support change independently of `aicmd`; the service
-returns an error when a particular model does not support a locally valid
-level.
+OpenAI's Responses API receives the selected level as `reasoning.effort`.
+Gemini's OpenAI-compatible API maps `reasoning_effort` to its native thinking
+level. `aicmd` sends the effort for current Claude models through Anthropic's
+`output_config.effort`. The service returns an error when a model does not
+support a locally valid level.
 
 With `--verbose`, API providers show the prompt, available thinking summary,
 and streamed answer. Gemini requests thought summaries only in verbose mode.

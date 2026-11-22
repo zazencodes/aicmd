@@ -110,7 +110,8 @@ else
 # Model spec: provider/model/effort
 # Supported providers: codex, agy, claude, openai-api, gemini-api, claude-api,
 # ollama, llama
-model = "openai-api/gpt-5.6-luna/none"
+# The default provider reads OPENAI_API_KEY from the environment.
+model = "openai-api/gpt-6-luna/none"
 
 # Also copy generated commands to the system clipboard
 clipboard = false

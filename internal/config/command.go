@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/zazencodes/aicmd/internal/provider"
 )
 
 const configUsage = `usage:
@@ -12,7 +14,7 @@ const configUsage = `usage:
   aicmd config set <key> <value> update the config file
 
 keys:
-  model       provider/model/effort, e.g. codex/gpt-5.6-terra/low
+  model       provider/model/effort, e.g. ` + provider.DefaultModelSpec + `
   clipboard   on | off
   ollama.local_url    Ollama OpenAI-compatible endpoint
   llama.local_url   llama.cpp OpenAI-compatible endpoint

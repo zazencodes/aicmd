@@ -37,7 +37,7 @@ and sign in to at least one supported CLI, and ensure its executable is on
 For example:
 
 ```sh
-aicmd -m codex/gpt-5.6-terra/low list the ten largest files
+aicmd -m codex/gpt-6.2-sol/low list the ten largest files
 ```
 
 CLI inference is useful when the CLI is already part of a subscription or
@@ -55,11 +55,13 @@ environment variable for the selected service:
 | `gemini-api` | `GEMINI_API_KEY` |
 | `claude-api` | `ANTHROPIC_API_KEY` |
 
-For example:
+The recommended setup uses `OPENAI_API_KEY` with GPT-6 Luna and reasoning
+effort set to `none`.
 
 ```sh
-export OPENAI_API_KEY=...
-aicmd -m openai-api/gpt-5.6/low list the ten largest files
+export OPENAI_API_KEY='your-openai-api-key'
+aicmd config set model openai-api/gpt-6-luna/none
+aicmd list the ten largest files
 ```
 
 API use is billed by the provider. Keys are read only from the environment;
@@ -76,11 +78,11 @@ the server but does not install a runtime, download a model, or start it.
 | `ollama` | `http://127.0.0.1:11434/v1/` | Ollama running with the selected model installed |
 | `llama` | `http://127.0.0.1:8080/v1/` | `llama-server` running with a slash-free model alias |
 
-For example:
+With Ollama running, pull Gemma 4 and use it for a request.
 
 ```sh
-ollama serve
-aicmd -m ollama/qwen3-coder:30b/low list the ten largest files
+ollama pull gemma4:e2b
+aicmd -m ollama/gemma4:e2b/none list the ten largest files
 ```
 
 Local inference avoids hosted API charges, but speed and command quality depend

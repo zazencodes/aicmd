@@ -9,7 +9,7 @@ func TestParseModelSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default spec %q should parse: %v", DefaultModelSpec, err)
 	}
-	if spec.Provider != "openai-api" || spec.Model != "gpt-5.6-luna" || spec.Effort != "none" {
+	if spec.Provider != "openai-api" || spec.Model != "gpt-6-luna" || spec.Effort != "none" {
 		t.Errorf("unexpected parse: %+v", spec)
 	}
 

@@ -8,18 +8,18 @@ server; it does not install a runtime, download a model, or start a server.
 ## Ollama
 
 Ollama is the simplest default for running and managing several local models.
-Install Ollama, fetch a model, and make sure its server is running:
+Install Ollama and start its server if it is not already running.
 
 ```sh
-ollama pull qwen3-coder:30b
 ollama serve
 ```
 
-Then select the model by its Ollama name:
+In another terminal, pull Gemma 4 and select it by its Ollama name.
 
 ```sh
-aicmd -m ollama/qwen3-coder:30b/low list files larger than 1 GB
-aicmd config set model ollama/qwen3-coder:30b/low
+ollama pull gemma4:e2b
+aicmd -m ollama/gemma4:e2b/none list files larger than 1 GB
+aicmd config set model ollama/gemma4:e2b/none
 ```
 
 The built-in endpoint is `http://127.0.0.1:11434/v1/`. Ollama's compatible
@@ -29,12 +29,12 @@ support still depends on the selected model.
 ## llama.cpp
 
 For a broadly accessible starting point, have llama.cpp download and serve
-Gemma 3 4B with a short API alias:
+Gemma 4 E2B with a short API alias.
 
 ```sh
 llama-server \
-  -hf ggml-org/gemma-3-4b-it-GGUF \
-  --alias gemma-3-4b-it
+  -hf ggml-org/gemma-4-E2B-it-GGUF:Q4_0 \
+  --alias gemma-4-e2b-it
 ```
 
 The default server exposes its compatible API at
@@ -42,8 +42,8 @@ The default server exposes its compatible API at
 match the alias passed to `llama-server`:
 
 ```sh
-aicmd -m llama/gemma-3-4b-it/none find directories using the most disk space
-aicmd config set model llama/gemma-3-4b-it/none
+aicmd -m llama/gemma-4-e2b-it/none find directories using the most disk space
+aicmd config set model llama/gemma-4-e2b-it/none
 ```
 
 Without `--alias`, llama.cpp uses the GGUF file path as its API model ID. File

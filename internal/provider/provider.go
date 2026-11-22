@@ -8,7 +8,7 @@ import (
 )
 
 // DefaultModelSpec is used when neither the config file nor -m says otherwise.
-const DefaultModelSpec = "openai-api/gpt-5.6-luna/none"
+const DefaultModelSpec = "openai-api/gpt-6-luna/none"
 
 // Provider generates a shell command from a natural-language prompt.
 //
@@ -83,7 +83,7 @@ func authHint(info ProviderInfo, msg string) string {
 	return msg
 }
 
-// ModelSpec is a provider/model/effort triple, e.g. codex/gpt-5.6-terra/low.
+// ModelSpec is a provider/model/effort triple.
 // The effort level is validated against the provider's own list — each
 // backend accepts a different set.
 type ModelSpec struct {
